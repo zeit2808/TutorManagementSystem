@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\TutorManagement.Observability\TutorManagement.Observability.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\TutorManagement.WebApi\TutorManagement.WebApi.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\TutorManagement.Infrastructure\TutorManagement.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\IdentityAccess\TutorManagement.Modules.IdentityAccess.Api\TutorManagement.Modules.IdentityAccess.Api.csproj" />

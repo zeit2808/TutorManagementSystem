@@ -8,6 +8,7 @@ namespace TutorManagement.Worker;
 public sealed partial class Worker(
     IServiceScopeFactory scopeFactory,
     IOptions<EmailDeliveryOptions> options,
+    WorkerHeartbeat heartbeat,
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly EmailDeliveryOptions _options = options.Value;
@@ -20,6 +21,7 @@ public sealed partial class Worker(
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            heartbeat.Beat(nameof(Worker));
             var shouldDelay = true;
             try
             {
@@ -42,6 +44,7 @@ public sealed partial class Worker(
                     }
                     catch (Exception exception)
                     {
+                        WorkerHeartbeat.CountFailure("audit-retention");
                         LogAuditCleanupFailed(logger, exception);
                     }
                 }
@@ -61,6 +64,7 @@ public sealed partial class Worker(
                     }
                     catch (Exception exception)
                     {
+                        WorkerHeartbeat.CountFailure("tuition");
                         LogTuitionFailed(logger, exception);
                     }
                 }
@@ -81,6 +85,7 @@ public sealed partial class Worker(
             }
             catch (Exception exception)
             {
+                WorkerHeartbeat.CountFailure("email");
                 LogProcessingFailed(logger, exception);
             }
 

@@ -18,6 +18,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # Log, trace and metric viewer (docs/KE-HOACH-SUA-MUC-2-TO-CHUC-CODE.md, A3). UI: http://localhost:5380.
+  # Development only: no login, bound to localhost. The production compose (A5) turns authentication on.
+  seq:
+    image: datalust/seq:2026.1.17526
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    ports:
+      - "127.0.0.1:5380:80"
+    volumes:
+      - tutor_management_seq:/data
+
   db-migrator:
     build:
       context: .
@@ -25,6 +38,7 @@ services:
       target: migrator
     environment:
       ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}
+      Logging__Format: Json
     depends_on:
       postgres:
         condition: service_healthy
@@ -40,6 +54,9 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}
       Cors__AllowedOrigins__0: ${CORS_ORIGIN:-http://localhost:5173}
+      Logging__Format: Json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://seq:5341/ingest/otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:
       - "8080:8080"
     depends_on:
@@ -54,9 +71,13 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Development
       ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}
+      Logging__Format: Json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://seq:5341/ingest/otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     depends_on:
       db-migrator:
         condition: service_completed_successfully
 
 volumes:
   tutor_management_postgres:
+  tutor_management_seq:

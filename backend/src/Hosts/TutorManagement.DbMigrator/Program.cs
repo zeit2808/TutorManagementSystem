@@ -1,3 +1,4 @@
+using TutorManagement.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,8 +17,7 @@ using TutorManagement.Modules.Organizations.Infrastructure;
 using TutorManagement.Modules.Organizations.Infrastructure.Persistence;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Logging.ClearProviders();
-builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
+builder.AddTutorObservability("tutor-management-migrator", isWebHost: false);
 
 var connectionString = builder.Configuration.GetConnectionString("MainDatabase")
     ?? throw new InvalidOperationException("Connection string 'MainDatabase' is not configured.");
