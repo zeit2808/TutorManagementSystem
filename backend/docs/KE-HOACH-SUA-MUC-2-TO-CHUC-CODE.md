@@ -276,3 +276,14 @@ PR 1, 2, 7, 8 không phụ thuộc vào máy chủ nên làm trước. PR 4, 5, 
 - `.dockerignore` mới: không gửi `bin/`, `obj/`, `tests/`, `docs/`, `.env`… vào khi build.
 - Đã kiểm trên Docker 28.4: cả cụm Compose chạy, migrator áp dụng đủ migration và thoát 0, API `healthy`, `whoami` = `app`; header 300 ký tự bị bỏ, `traceparent` được dùng làm mã. Toàn bộ test xanh (Architecture 3, Contract 57, Integration 232 + 29 bỏ qua vì cần Postgres thật).
 - **Để lại cho A7:** Worker thiếu khoá `Payments:*` thì phần thanh toán báo lỗi mỗi giây thay vì từ chối khởi động. A7 sẽ kiểm khoá ngay lúc khởi động.
+
+### PR 2 (A1) — xong 02/12/2026
+
+- `.github/workflows/backend-ci.yml` chạy ở mọi PR, mỗi lần gộp vào `main` và khi bấm tay:
+  - **build-and-test:** cài .NET theo `global.json`, lưu đệm thư viện NuGet, build Release (cảnh báo = lỗi), bật Postgres 17.6 tạm (cùng image với Compose), chạy `DbMigrator`, rồi chạy **cả 3 bộ test kể cả test Postgres thật** (`TM_E2E_CONNECTION_STRING`). Kết quả test (`.trx`) được lưu 14 ngày để tải về xem khi đỏ.
+  - **docker-build (api / worker / migrator):** build 3 image từ `backend/Dockerfile`, không đẩy đi đâu, có bộ đệm của GitHub.
+  - PR mới đẩy thêm commit thì lượt chạy cũ bị huỷ cho đỡ tốn thời gian.
+- `.github/workflows/codeql.yml`: CodeQL quét bảo mật C# ở mọi PR, trên `main` và mỗi thứ Hai (repo công khai nên miễn phí).
+- `.github/dependabot.yml`: mỗi thứ Hai mở PR cập nhật NuGet (gộp bản nhỏ thành một PR, bản lớn tách riêng), image Docker, Compose và GitHub Actions.
+- **Phát hiện khi chạy thử y như CI trên Postgres mới tinh:** 4 test (`RealPostgresAuthFlowTests`, `RealPostgresGoogleLoginTests`) có chốt an toàn chỉ cho chạy trên database tên `tutor_management` ở localhost. Database của CI vì vậy được đặt tên đúng là `tutor_management`; chốt an toàn giữ nguyên.
+- **Việc bạn tự làm trên GitHub:** Settings → Branches (hoặc Rules → Rulesets) → quy tắc cho `main`: bắt buộc qua PR, bắt buộc các bước `build-and-test`, `docker-build (api)`, `docker-build (worker)`, `docker-build (migrator)` xanh. Có thể thêm `analyze (csharp)` nếu muốn CodeQL cũng chặn gộp.
