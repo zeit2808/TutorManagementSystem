@@ -22,18 +22,17 @@ using TutorManagement.Modules.IdentityAccess.Api;
 using TutorManagement.Modules.IdentityAccess.Infrastructure;
 using TutorManagement.Modules.Organizations.Api;
 using TutorManagement.Modules.Organizations.Infrastructure;
+using TutorManagement.Observability;
 using TutorManagement.WebApi.Extensions;
 using TutorManagement.WebApi.Responses;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Logging.ClearProviders();
-builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
+builder.AddTutorObservability("tutor-management-api", isWebHost: true);
 
 var dbMinPoolSize = builder.Configuration.GetValue("DatabasePool:MinPoolSize", DatabaseConnectionPool.DefaultMinPoolSize);
 var dbIdleLifetimeSeconds = builder.Configuration.GetValue(
     "DatabasePool:IdleLifetimeSeconds", DatabaseConnectionPool.DefaultIdleLifetimeSeconds);
-if (dbMinPoolSize is < 0 or > 50 || dbIdleLifetimeSeconds is < 60 or > 86400)
-    throw new InvalidOperationException("DatabasePool settings are outside the supported range.");
+DatabaseConnectionPool.EnsureValidSettings(dbMinPoolSize, dbIdleLifetimeSeconds);
 var connectionString = DatabaseConnectionPool.Tune(
     builder.Configuration.GetConnectionString("MainDatabase")
         ?? throw new InvalidOperationException("Connection string 'MainDatabase' is not configured."),
@@ -262,6 +261,7 @@ if (app.Environment.IsDevelopment())
     app.MapGoogleLoginTestPage();
 
 app.UseAuthentication();
+app.UseMiddleware<LogContextMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();

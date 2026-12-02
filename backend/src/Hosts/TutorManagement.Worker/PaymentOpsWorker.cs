@@ -7,7 +7,8 @@ namespace TutorManagement.Worker;
 /// Its own BackgroundService so a slow 3-day scan never delays pulling or booking. Work is leased or claimed in the
 /// database, so several Workers can run.
 /// </summary>
-public sealed partial class PaymentOpsWorker(IServiceScopeFactory scopeFactory, ILogger<PaymentOpsWorker> logger) : BackgroundService
+public sealed partial class PaymentOpsWorker(
+    IServiceScopeFactory scopeFactory, WorkerHeartbeat heartbeat, ILogger<PaymentOpsWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MonitorEvery = TimeSpan.FromMinutes(1);
@@ -17,13 +18,14 @@ public sealed partial class PaymentOpsWorker(IServiceScopeFactory scopeFactory, 
         var lastMonitor = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
+            heartbeat.Beat(nameof(PaymentOpsWorker));
             try
             {
                 await using (var scope = scopeFactory.CreateAsyncScope())
                     await scope.ServiceProvider.GetRequiredService<PaymentReconciler>().RunOnceAsync(2, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception exception) { LogReconcileFailed(logger, exception); }
+            catch (Exception exception) { WorkerHeartbeat.CountFailure("reconcile"); LogReconcileFailed(logger, exception); }
 
             if (DateTimeOffset.UtcNow - lastMonitor >= MonitorEvery)
             {
@@ -34,7 +36,7 @@ public sealed partial class PaymentOpsWorker(IServiceScopeFactory scopeFactory, 
                     lastMonitor = DateTimeOffset.UtcNow;
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { LogMonitorFailed(logger, exception); }
+                catch (Exception exception) { WorkerHeartbeat.CountFailure("payment-monitor"); LogMonitorFailed(logger, exception); }
             }
 
             try { await Task.Delay(Tick, stoppingToken); }

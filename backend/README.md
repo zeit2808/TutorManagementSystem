@@ -976,6 +976,22 @@ Health endpoints:
 - Liveness không phụ thuộc external service.
 - Readiness kiểm tra PostgreSQL và dependency bắt buộc.
 
+Đã làm (A3, `src/BuildingBlocks/TutorManagement.Observability`):
+
+- `Logging:Format` = `Text` (mặc định, một dòng dễ đọc) hoặc `Json` (một object JSON mỗi dòng; Compose bật sẵn).
+  Mỗi dòng có `TraceId`/`SpanId` trong `Scopes`; `TraceId` cũng là mã yêu cầu trả về ở header `X-Correlation-ID`.
+  Yêu cầu đã đăng nhập có thêm `UserId`, và `CenterId` nếu đường dẫn có `{centerId}` (chỉ mã, không tên/email/token).
+- OpenTelemetry (traces, metrics, logs) chỉ bật khi đặt `OTEL_EXPORTER_OTLP_ENDPOINT`; các biến `OTEL_*` chuẩn cấu
+  hình phần gửi. Thu: ASP.NET Core (bỏ `/health/*`), HttpClient, Npgsql (mỗi câu lệnh, có SQL, không có giá trị
+  tham số), runtime. `Observability:ExportMetrics=false` tắt riêng phần số liệu.
+- Seq trong Compose: giao diện http://localhost:5380 (chỉ localhost, không đăng nhập — chỉ dùng khi lập trình).
+  Chạy API/Worker ngoài Docker mà muốn gửi về Seq đó: đặt
+  `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:5380/ingest/otlp` và `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`.
+- Worker: mỗi vòng chạy nền (email/học phí, thanh toán, đối soát) báo "còn sống" mỗi lượt. Khi mọi vòng đều mới
+  báo trong `Worker:Heartbeat:MaxSilenceSeconds` (mặc định 120 s), file `/tmp/tutor-worker.alive` được ghi lại
+  mỗi 15 s; `HEALTHCHECK` của image Worker coi file cũ hơn 60 s là hỏng. Số liệu `tm.worker.loop.failures`
+  đếm số lượt lỗi theo từng vòng.
+
 ---
 
 ## 19. Bước 16 - Test projects

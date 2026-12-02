@@ -14,6 +14,13 @@ public static class DatabaseConnectionPool
     public const int DefaultMinPoolSize = 10;
     public const int DefaultIdleLifetimeSeconds = 900;
 
+    /// <summary>Throws when the DatabasePool settings are outside what the hosts support.</summary>
+    public static void EnsureValidSettings(int minPoolSize, int idleLifetimeSeconds)
+    {
+        if (minPoolSize is < 0 or > 50 || idleLifetimeSeconds is < 60 or > 86400)
+            throw new InvalidOperationException("DatabasePool settings are outside the supported range.");
+    }
+
     /// <summary>
     /// Applies the pool defaults unless the connection string already sets them. All modules must use the
     /// returned string so their DbContexts share one pool (Npgsql keys pools by connection string).

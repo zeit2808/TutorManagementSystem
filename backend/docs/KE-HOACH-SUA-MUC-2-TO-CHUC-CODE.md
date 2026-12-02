@@ -287,3 +287,20 @@ PR 1, 2, 7, 8 không phụ thuộc vào máy chủ nên làm trước. PR 4, 5, 
 - `.github/dependabot.yml`: mỗi thứ Hai mở PR cập nhật NuGet (gộp bản nhỏ thành một PR, bản lớn tách riêng), image Docker, Compose và GitHub Actions.
 - **Phát hiện khi chạy thử y như CI trên Postgres mới tinh:** 4 test (`RealPostgresAuthFlowTests`, `RealPostgresGoogleLoginTests`) có chốt an toàn chỉ cho chạy trên database tên `tutor_management` ở localhost. Database của CI vì vậy được đặt tên đúng là `tutor_management`; chốt an toàn giữ nguyên.
 - **Việc bạn tự làm trên GitHub:** Settings → Branches (hoặc Rules → Rulesets) → quy tắc cho `main`: bắt buộc qua PR, bắt buộc các bước `build-and-test`, `docker-build (api)`, `docker-build (worker)`, `docker-build (migrator)` xanh. Có thể thêm `analyze (csharp)` nếu muốn CodeQL cũng chặn gộp.
+
+### PR 2b (CI frontend) — xong 02/12/2026
+
+- Repo `TutorManagementSystemFE`, nhánh `claude/frontend-ci`: workflow `frontend-ci` (lint, kiểm tra kiểu, `npm audit` mức cao, build, build thử Docker image), `Dockerfile` Next.js `standalone` chạy bằng tài khoản `node` với `HEALTHCHECK` ở `/healthz`, Dependabot.
+- **Phát hiện khi làm:** Next.js 16.4.2 dính 7 lỗ hổng đã công bố (mọi bản ≤ 16.4.4) và `next build` từ chối chạy; đã nâng lên 16.4.6 trong một commit riêng.
+
+### PR 3 (A3) — xong 02/12/2026
+
+- Project mới `src/BuildingBlocks/TutorManagement.Observability`, dùng chung cho API, Worker, DbMigrator:
+  - `Logging:Format=Json` → log JSON, mỗi dòng có `TraceId`/`SpanId` (trùng mã yêu cầu của A2). Mặc định vẫn là dạng chữ.
+  - OpenTelemetry 1.21.0 (traces, metrics, logs qua OTLP) chỉ bật khi có `OTEL_EXPORTER_OTLP_ENDPOINT`. Thu ASP.NET Core (bỏ `/health/*`), HttpClient, Npgsql (từng câu SQL, không có giá trị tham số), runtime và mọi meter/source tên `TutorManagement.*`.
+- `LogContextMiddleware` (API): gắn `UserId` và `CenterId` vào log và span của yêu cầu đã đăng nhập (chỉ mã dạng GUID).
+- Worker: `WorkerHeartbeat` + `WorkerHeartbeatWriter`; 3 vòng chạy nền báo mỗi lượt; image Worker có `HEALTHCHECK` theo file `/tmp/tutor-worker.alive`. Số liệu `tm.worker.loop.failures{loop}`. Worker dùng `DatabaseConnectionPool.Tune` như API (mặc định giữ 2 kết nối).
+- Compose: thêm Seq 2026.1 (`127.0.0.1:5380`, không đăng nhập, chỉ cho máy lập trình); API, Worker, migrator ghi log JSON; API và Worker gửi OTLP về Seq.
+- Test mới: `ObservabilityTests` (định dạng log, bật/tắt OpenTelemetry, gắn mã người dùng/trung tâm, heartbeat và file heartbeat). Test tham chiếu Worker qua `extern alias worker` vì từ .NET 10 lớp `Program` sinh tự động là `public`, trùng với của API.
+- **Đã kiểm trên Docker:** log JSON có `TraceId` đúng với `traceparent` gửi lên; Seq nhận span của yêu cầu đăng nhập kèm span Postgres có câu SQL; Worker `healthy`, và khi đặt `MaxSilenceSeconds=5` (vòng đối soát 30 s mới quay lại) thì Worker ghi log `Critical` và chuyển `unhealthy`.
+- **Chưa làm, để lại:** số liệu nghiệp vụ chi tiết (email gửi/lỗi, giao dịch kéo về, biên lai tự ghi, độ trễ chuyển tiền → biên lai, đăng nhập Google lỗi) cần thêm meter trong từng module; test tự động kiểm tra không log mật khẩu/token. Ghi vào PR sau.

@@ -79,6 +79,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TutorManagement.Modules.Fin
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TutorManagement.Modules.Finance.Api", "src\Modules\Finance\TutorManagement.Modules.Finance.Api\TutorManagement.Modules.Finance.Api.csproj", "{9DA0F41F-09EF-4C16-B686-06A16A926824}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TutorManagement.Observability", "src\BuildingBlocks\TutorManagement.Observability\TutorManagement.Observability.csproj", "{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -449,6 +451,18 @@ Global
 		{9DA0F41F-09EF-4C16-B686-06A16A926824}.Release|x64.Build.0 = Release|Any CPU
 		{9DA0F41F-09EF-4C16-B686-06A16A926824}.Release|x86.ActiveCfg = Release|Any CPU
 		{9DA0F41F-09EF-4C16-B686-06A16A926824}.Release|x86.Build.0 = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|x64.Build.0 = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Debug|x86.Build.0 = Debug|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|x64.ActiveCfg = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|x64.Build.0 = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|x86.ActiveCfg = Release|Any CPU
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -488,5 +502,6 @@ Global
 		{5935819F-B0DB-44CC-AA71-5C518DD415A5} = {6FEA55CD-9038-3367-F52F-2FD77CF71706}
 		{8A3BADB2-33AD-4F9E-B89C-57495A3B77EF} = {6FEA55CD-9038-3367-F52F-2FD77CF71706}
 		{9DA0F41F-09EF-4C16-B686-06A16A926824} = {6FEA55CD-9038-3367-F52F-2FD77CF71706}
+		{78926021-0D94-4DDD-AC64-79A8A4ECEDA2} = {7266C4A9-E384-DC00-0EB6-47F6002CFBA7}
 	EndGlobalSection
 EndGlobal
