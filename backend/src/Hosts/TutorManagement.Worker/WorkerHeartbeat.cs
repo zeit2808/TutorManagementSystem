@@ -35,10 +35,17 @@ public sealed class WorkerHeartbeat(TimeProvider timeProvider, IOptions<WorkerHe
     private static readonly Counter<long> LoopFailures = Meter.CreateCounter<long>(
         "tm.worker.loop.failures", description: "Background loop passes that ended in an error.");
 
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastBeat = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (DateTimeOffset At, TimeSpan MaxSilence)> _lastBeat =
+        new(StringComparer.Ordinal);
     private readonly TimeSpan _maxSilence = TimeSpan.FromSeconds(options.Value.MaxSilenceSeconds);
 
-    public void Beat(string loop) => _lastBeat[loop] = timeProvider.GetUtcNow();
+    /// <param name="loop">Name of the loop.</param>
+    /// <param name="maxSilence">
+    /// For a loop whose single pass may legitimately take long (the scheduler runs whole jobs): how long it may stay
+    /// silent. Never shorter than <see cref="WorkerHeartbeatOptions.MaxSilenceSeconds"/>.
+    /// </param>
+    public void Beat(string loop, TimeSpan? maxSilence = null) =>
+        _lastBeat[loop] = (timeProvider.GetUtcNow(), maxSilence is { } custom && custom > _maxSilence ? custom : _maxSilence);
 
     public static void CountFailure(string loop) =>
         LoopFailures.Add(1, new KeyValuePair<string, object?>("loop", loop));
@@ -50,9 +57,9 @@ public sealed class WorkerHeartbeat(TimeProvider timeProvider, IOptions<WorkerHe
             return false;
 
         var now = timeProvider.GetUtcNow();
-        foreach (var (loop, at) in _lastBeat)
+        foreach (var (loop, (at, maxSilence)) in _lastBeat)
         {
-            if (now - at > _maxSilence)
+            if (now - at > maxSilence)
             {
                 staleLoop = loop;
                 return false;

@@ -304,3 +304,14 @@ PR 1, 2, 7, 8 không phụ thuộc vào máy chủ nên làm trước. PR 4, 5, 
 - Test mới: `ObservabilityTests` (định dạng log, bật/tắt OpenTelemetry, gắn mã người dùng/trung tâm, heartbeat và file heartbeat). Test tham chiếu Worker qua `extern alias worker` vì từ .NET 10 lớp `Program` sinh tự động là `public`, trùng với của API.
 - **Đã kiểm trên Docker:** log JSON có `TraceId` đúng với `traceparent` gửi lên; Seq nhận span của yêu cầu đăng nhập kèm span Postgres có câu SQL; Worker `healthy`, và khi đặt `MaxSilenceSeconds=5` (vòng đối soát 30 s mới quay lại) thì Worker ghi log `Critical` và chuyển `unhealthy`.
 - **Chưa làm, để lại:** số liệu nghiệp vụ chi tiết (email gửi/lỗi, giao dịch kéo về, biên lai tự ghi, độ trễ chuyển tiền → biên lai, đăng nhập Google lỗi) cần thêm meter trong từng module; test tự động kiểm tra không log mật khẩu/token. Ghi vào PR sau.
+
+### PR 7 (A9) — xong 02/12/2026
+
+- Bảng mới `ops.scheduled_jobs` (migration `InitialOps`, `OpsDbContext` trong `BuildingBlocks/TutorManagement.Infrastructure/Scheduling`; DbMigrator tạo schema `ops` và chạy migration này cùng các module). Mỗi việc một dòng: lần chạy tới, lease (`lease_id`, `lease_until_utc`, `leased_by`), lần bắt đầu / xong / lỗi gần nhất, lỗi gần nhất (tối đa 2000 ký tự), thời gian chạy, số lần chạy, số lần lỗi liên tiếp.
+- Bộ chạy việc chung: `IScheduledJob` (trả về `null` hoặc "chạy lại sớm sau X"), `AddScheduledJob<T>(tên, nhịp, lease?, chờ thử lại?)`, `ScheduledJobRunner.RunDueJobsAsync` chạy lần lượt các việc đến giờ. Nhận việc bằng một câu `UPDATE … WHERE next_run_at_utc <= now AND lease hết hạn`, nên nhiều Worker cùng chạy thì mỗi lượt chỉ một Worker làm. Lịch tính từ lúc bắt đầu lượt trước (`bắt đầu + nhịp`). Lỗi thì ghi lại và thử lại sau 5 phút (mặc định). Số liệu `tm.scheduled_job.runs{job,outcome}`, `tm.scheduled_job.duration{job}` và một span cho mỗi lượt chạy.
+- Worker: vòng email **chỉ còn gửi email**. Vòng mới `SchedulerWorker` (15 giây kiểm một lần) chạy:
+  - `finance.tuition-reminders`: lập khoản thu và nhắc nợ, mỗi giờ;
+  - `identity.security-audit-retention`: dọn nhật ký bảo mật, mỗi ngày (còn tồn thì quay lại sau 1 phút, như trước).
+- Heartbeat (A3): mỗi vòng có thể khai thời gian im lặng tối đa riêng; vòng lập lịch được im lặng bằng lease dài nhất (30 phút) vì một lượt chạy trọn một việc.
+- Test Postgres thật (`RealPostgresScheduledJobTests`): 2 Worker cùng lúc → chạy đúng 1 lần; khởi động lại → không chạy lại trước giờ; lỗi → ghi lỗi, thử lại sau 5 phút rồi xoá lỗi khi thành công; việc tồn → chạy lại sau 1 phút; Worker chết giữ lease → Worker khác nhận lại khi lease hết.
+- **Để lại:** đối soát 02:00 và email tổng hợp 07:00 của thanh toán vẫn dùng cách riêng (đã đúng); có thể chuyển sang bảng này sau. Lease chưa tự gia hạn: việc chạy quá 30 phút sẽ có cảnh báo `Scheduled job … ran longer than its lease`. Màn quản trị đọc bảng này chưa làm.

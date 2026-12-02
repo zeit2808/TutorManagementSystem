@@ -1,10 +1,12 @@
-using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.IdentityAccess.Infrastructure.Email;
-using TutorManagement.Modules.IdentityAccess.Infrastructure.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace TutorManagement.Worker;
 
+/// <summary>
+/// Delivers the email outbox. Only email: billing, reminders and audit retention run as scheduled jobs
+/// (<see cref="SchedulerWorker"/>), so a slow reminder run never delays an email.
+/// </summary>
 public sealed partial class Worker(
     IServiceScopeFactory scopeFactory,
     IOptions<EmailDeliveryOptions> options,
@@ -12,8 +14,6 @@ public sealed partial class Worker(
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly EmailDeliveryOptions _options = options.Value;
-    private DateTimeOffset _nextAuditCleanupUtc = DateTimeOffset.MinValue;
-    private DateTimeOffset _nextTuitionRunUtc = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -28,46 +28,6 @@ public sealed partial class Worker(
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
                 var result = await processor.ProcessPendingAsync(stoppingToken);
-                if (DateTimeOffset.UtcNow >= _nextAuditCleanupUtc)
-                {
-                    _nextAuditCleanupUtc = DateTimeOffset.UtcNow.AddMinutes(5);
-                    try
-                    {
-                        var retention = scope.ServiceProvider.GetRequiredService<SecurityAuditRetentionProcessor>();
-                        var deleted = await retention.DeleteExpiredBatchAsync(stoppingToken);
-                        _nextAuditCleanupUtc = DateTimeOffset.UtcNow.Add(
-                            deleted >= 1000 ? TimeSpan.FromMinutes(1) : TimeSpan.FromDays(1));
-                    }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception exception)
-                    {
-                        WorkerHeartbeat.CountFailure("audit-retention");
-                        LogAuditCleanupFailed(logger, exception);
-                    }
-                }
-                if (DateTimeOffset.UtcNow >= _nextTuitionRunUtc)
-                {
-                    // H15: bill new cycles and remind overdue charges; hourly is enough, each charge is reminded once.
-                    _nextTuitionRunUtc = DateTimeOffset.UtcNow.AddHours(1);
-                    try
-                    {
-                        var reminders = scope.ServiceProvider.GetRequiredService<TuitionReminders>();
-                        var sent = await reminders.RunAsync(stoppingToken);
-                        if (sent > 0) LogTuitionReminders(logger, sent);
-                    }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception exception)
-                    {
-                        WorkerHeartbeat.CountFailure("tuition");
-                        LogTuitionFailed(logger, exception);
-                    }
-                }
                 if (result.SelectedCount > 0)
                 {
                     LogEmailsProcessed(
@@ -124,13 +84,4 @@ public sealed partial class Worker(
 
     [LoggerMessage(EventId = 1002, Level = LogLevel.Error, Message = "Email outbox processing failed.")]
     private static partial void LogProcessingFailed(ILogger logger, Exception exception);
-
-    [LoggerMessage(EventId = 1003, Level = LogLevel.Warning, Message = "Security audit retention batch failed; email processing continues.")]
-    private static partial void LogAuditCleanupFailed(ILogger logger, Exception exception);
-
-    [LoggerMessage(EventId = 1004, Level = LogLevel.Information, Message = "Queued {Count} tuition reminder emails.")]
-    private static partial void LogTuitionReminders(ILogger logger, int count);
-
-    [LoggerMessage(EventId = 1005, Level = LogLevel.Warning, Message = "Tuition billing / reminder run failed; email processing continues.")]
-    private static partial void LogTuitionFailed(ILogger logger, Exception exception);
 }

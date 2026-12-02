@@ -95,6 +95,28 @@ public sealed class ObservabilityTests
     }
 
     [Fact]
+    public void A_loop_that_runs_long_jobs_may_stay_silent_for_its_own_allowance()
+    {
+        var time = new ManualTimeProvider();
+        var heartbeat = new WorkerHeartbeat(time, Options.Create(new WorkerHeartbeatOptions { MaxSilenceSeconds = 120 }));
+
+        heartbeat.Beat("scheduler", TimeSpan.FromMinutes(30));
+        heartbeat.Beat("short", TimeSpan.FromSeconds(10)); // shorter than the default: the default wins
+        time.Advance(TimeSpan.FromSeconds(119));
+        heartbeat.Beat("short");
+        time.Advance(TimeSpan.FromMinutes(20));
+        Assert.False(heartbeat.IsHealthy(out var stale));
+        Assert.Equal("short", stale);
+
+        heartbeat.Beat("short");
+        Assert.True(heartbeat.IsHealthy(out _));
+        time.Advance(TimeSpan.FromMinutes(11));
+        heartbeat.Beat("short");
+        Assert.False(heartbeat.IsHealthy(out stale));
+        Assert.Equal("scheduler", stale);
+    }
+
+    [Fact]
     public async Task Heartbeat_writer_touches_the_file_only_while_every_loop_is_healthy()
     {
         var path = Path.Combine(Path.GetTempPath(), $"tm-heartbeat-{Guid.NewGuid():N}.alive");
