@@ -4,7 +4,7 @@ namespace TutorManagement.ArchitectureTests;
 
 public sealed class ProjectDependencyTests
 {
-    private static readonly string BackendRoot = FindBackendRoot();
+    private static readonly string BackendRoot = ArchitectureTestPaths.BackendRoot;
 
     [Fact]
     public void Domain_projects_must_not_reference_upper_layers()
@@ -89,22 +89,5 @@ public sealed class ProjectDependencyTests
         var remainder = fileName[(markerIndex + marker.Length)..];
         var separatorIndex = remainder.IndexOf('.');
         return separatorIndex < 0 ? remainder : remainder[..separatorIndex];
-    }
-
-    private static string FindBackendRoot()
-    {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (current is not null)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "TutorManagementSystem.sln")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not find the backend root directory.");
     }
 }
