@@ -315,3 +315,11 @@ PR 1, 2, 7, 8 không phụ thuộc vào máy chủ nên làm trước. PR 4, 5, 
 - Heartbeat (A3): mỗi vòng có thể khai thời gian im lặng tối đa riêng; vòng lập lịch được im lặng bằng lease dài nhất (30 phút) vì một lượt chạy trọn một việc.
 - Test Postgres thật (`RealPostgresScheduledJobTests`): 2 Worker cùng lúc → chạy đúng 1 lần; khởi động lại → không chạy lại trước giờ; lỗi → ghi lỗi, thử lại sau 5 phút rồi xoá lỗi khi thành công; việc tồn → chạy lại sau 1 phút; Worker chết giữ lease → Worker khác nhận lại khi lease hết.
 - **Để lại:** đối soát 02:00 và email tổng hợp 07:00 của thanh toán vẫn dùng cách riêng (đã đúng); có thể chuyển sang bảng này sau. Lease chưa tự gia hạn: việc chạy quá 30 phút sẽ có cảnh báo `Scheduled job … ran longer than its lease`. Màn quản trị đọc bảng này chưa làm.
+
+### PR 8 (A10) — xong 02/12/2026
+
+- **Khác với kế hoạch:** đọc chéo không chỉ nằm trong các file `*Reader` của Tài chính. Có **11 file** chạm bảng của khối khác. Trong đó có 2 chỗ **ghi** thẳng vào `iam.email_outbox_messages`: `TuitionStore` (Tài chính) và `ScheduleChangeStores` (Học vụ). Vì vậy quy tắc "chỉ file `*Reader`" sẽ đỏ ngay. Thay vào đó, 11 file hiện có được đăng ký làm mốc; chỗ mới phải đăng ký mới qua được test. Danh sách và hướng xử lý nằm trong [DOC-CHEO-GIUA-CAC-KHOI.md](DOC-CHEO-GIUA-CAC-KHOI.md).
+- `ArchitectureTests/CrossModuleSqlTests`: quét `schema.bảng` của khối khác trong mã nguồn các khối, so với danh sách đăng ký. Chỗ mới hoặc chỗ đã bỏ mà danh sách chưa cập nhật đều làm test đỏ. Đã thử thêm một file đọc `academics.*` từ Tài chính: test đỏ và chỉ đúng file đó.
+- `IntegrationTests/RealPostgresCrossModuleReaderTests`: gọi mọi hàm của 6 lớp chỉ-đọc (`TuitionAcademicsReader`, `PayrollAcademicsReader`, `TeachingNameReader`, `StudentTimetableStore`, `PersonalScheduleStore`, `RoomArchiveGuard`), tổng 28 hàm, trên database đủ migration. Đã thử đổi tên `academics.teaching_sessions.end_utc`: đúng 6 hàm dùng cột đó đỏ (`42703`), 23 hàm còn lại xanh. Thêm `LocalPostgresTheoryAttribute`.
+- `ArchitectureTests`: hàm tìm thư mục backend chuyển sang `ArchitectureTestPaths`, dùng chung cho các test.
+- **Để lại:** đưa việc xếp email vào hàng đợi thành một hàm trong `Contracts` của IdentityAccess, để Tài chính và Học vụ không ghi thẳng vào `iam.email_outbox_messages`.
