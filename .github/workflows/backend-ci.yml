@@ -33,7 +33,7 @@ jobs:
 
     services:
       postgres:
-        # Same image as docker-compose.yml, so CI tests against the Postgres version we run.
+        # Same image as compose.yaml, so CI tests against the Postgres version we run.
         image: postgres:17.6-alpine
         env:
           POSTGRES_DB: tutor_management

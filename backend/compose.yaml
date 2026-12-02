@@ -1,0 +1,69 @@
+# Shared by every environment.
+# - Developer machine: `docker compose up --build`. Docker also reads compose.override.yaml, which builds the images
+#   from source, runs in Development and adds Mailpit.
+# - Server: `docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d`
+#   (pulls the images from GHCR, adds Caddy; docs/TRIEN-KHAI-MAY-CHU.md). compose.prod.yaml requires every secret,
+#   so the development defaults below can never reach a server.
+name: tutor-management
+
+x-database-url: &database-url
+  ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}
+
+x-telemetry: &telemetry
+  Logging__Format: Json
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://seq:5341/ingest/otlp
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tutor_management}
+      POSTGRES_USER: ${POSTGRES_USER:-tutor_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+    volumes:
+      - tutor_management_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Logs, traces and metrics (A3). Its UI is never published to the internet: bound to localhost in both files.
+  seq:
+    image: datalust/seq:2026.1.17526
+    environment:
+      ACCEPT_EULA: "Y"
+    volumes:
+      - tutor_management_seq:/data
+
+  db-migrator:
+    image: ${IMAGE_PREFIX:-tutor-management}-migrator:${IMAGE_TAG:-local}
+    environment:
+      <<: *database-url
+      Logging__Format: Json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${IMAGE_PREFIX:-tutor-management}-api:${IMAGE_TAG:-local}
+    environment:
+      <<: [*database-url, *telemetry]
+      ASPNETCORE_URLS: http://+:8080
+    depends_on:
+      db-migrator:
+        condition: service_completed_successfully
+
+  worker:
+    image: ${IMAGE_PREFIX:-tutor-management}-worker:${IMAGE_TAG:-local}
+    environment:
+      <<: [*database-url, *telemetry]
+    depends_on:
+      db-migrator:
+        condition: service_completed_successfully
+
+volumes:
+  tutor_management_postgres:
+  tutor_management_seq:

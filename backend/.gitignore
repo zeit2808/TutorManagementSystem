@@ -14,3 +14,6 @@ coverage/
 *.log
 .local/
 .artifacts/
+.env.*
+!.env.*.example
+deploy/certs/

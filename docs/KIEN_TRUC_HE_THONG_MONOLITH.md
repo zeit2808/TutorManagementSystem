@@ -80,7 +80,7 @@ TutorManagementSystem/
 ├─ .gitignore
 ├─ .env.example
 ├─ README.md
-├─ docker-compose.yml
+├─ compose.yaml
 │
 ├─ src/
 │  ├─ PRN232.TutorManagementSystem.API/
