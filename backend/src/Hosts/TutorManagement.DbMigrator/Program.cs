@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using TutorManagement.Infrastructure;
+using TutorManagement.Infrastructure.Scheduling;
 using TutorManagement.Modules.Academics.Infrastructure;
 using TutorManagement.Modules.Academics.Infrastructure.Persistence;
 using TutorManagement.Modules.Finance.Infrastructure;
@@ -27,6 +28,7 @@ builder.Services.AddIdentityAccessInfrastructure(connectionString);
 builder.Services.AddOrganizationsInfrastructure(connectionString);
 builder.Services.AddAcademicsInfrastructure(connectionString);
 builder.Services.AddFinanceReminders(connectionString);
+builder.Services.AddOpsPersistence(connectionString);
 
 using var host = builder.Build();
 await using var scope = host.Services.CreateAsyncScope();
@@ -39,7 +41,8 @@ await using (var connection = new NpgsqlConnection(connectionString))
         "CREATE SCHEMA IF NOT EXISTS iam; " +
         "CREATE SCHEMA IF NOT EXISTS organization; " +
         "CREATE SCHEMA IF NOT EXISTS academics; " +
-        "CREATE SCHEMA IF NOT EXISTS finance;",
+        "CREATE SCHEMA IF NOT EXISTS finance; " +
+        "CREATE SCHEMA IF NOT EXISTS ops;",
         connection);
     await command.ExecuteNonQueryAsync();
 }
@@ -49,7 +52,8 @@ var contexts = new DbContext[]
     scope.ServiceProvider.GetRequiredService<OrganizationDbContext>(),
     scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
     scope.ServiceProvider.GetRequiredService<AcademicsDbContext>(),
-    scope.ServiceProvider.GetRequiredService<FinanceDbContext>()
+    scope.ServiceProvider.GetRequiredService<FinanceDbContext>(),
+    scope.ServiceProvider.GetRequiredService<OpsDbContext>()
 };
 
 foreach (var context in contexts)

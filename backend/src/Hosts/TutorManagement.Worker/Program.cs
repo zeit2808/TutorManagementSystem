@@ -2,6 +2,7 @@ using TutorManagement.Observability;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TutorManagement.Infrastructure;
 using TutorManagement.Infrastructure.Persistence;
+using TutorManagement.Infrastructure.Scheduling;
 using TutorManagement.Modules.Finance.Infrastructure;
 using TutorManagement.Modules.IdentityAccess.Infrastructure;
 using TutorManagement.Worker;
@@ -33,6 +34,11 @@ builder.Services.AddOptions<WorkerHeartbeatOptions>()
 builder.Services.AddSingleton<WorkerHeartbeat>();
 builder.Services.AddHostedService<WorkerHeartbeatWriter>();
 builder.Services.AddHostedService<Worker>();
+// Scheduled jobs (ops.scheduled_jobs, A9): the schedule is in the database, so restarts and extra Workers are safe.
+builder.Services.AddOpsPersistence(connectionString);
+builder.Services.AddScheduledJob<TuitionRemindersJob>(TuitionRemindersJob.Name, TimeSpan.FromHours(1));
+builder.Services.AddScheduledJob<SecurityAuditRetentionJob>(SecurityAuditRetentionJob.Name, TimeSpan.FromDays(1));
+builder.Services.AddHostedService<SchedulerWorker>();
 builder.Services.AddHostedService<PaymentWorker>();
 builder.Services.AddHostedService<PaymentOpsWorker>();
 
