@@ -323,3 +323,26 @@ PR 1, 2, 7, 8 không phụ thuộc vào máy chủ nên làm trước. PR 4, 5, 
 - `IntegrationTests/RealPostgresCrossModuleReaderTests`: gọi mọi hàm của 6 lớp chỉ-đọc (`TuitionAcademicsReader`, `PayrollAcademicsReader`, `TeachingNameReader`, `StudentTimetableStore`, `PersonalScheduleStore`, `RoomArchiveGuard`), tổng 28 hàm, trên database đủ migration. Đã thử đổi tên `academics.teaching_sessions.end_utc`: đúng 6 hàm dùng cột đó đỏ (`42703`), 23 hàm còn lại xanh. Thêm `LocalPostgresTheoryAttribute`.
 - `ArchitectureTests`: hàm tìm thư mục backend chuyển sang `ArchitectureTestPaths`, dùng chung cho các test.
 - **Để lại:** đưa việc xếp email vào hàng đợi thành một hàm trong `Contracts` của IdentityAccess, để Tài chính và Học vụ không ghi thẳng vào `iam.email_outbox_messages`.
+
+### PR 4 (A5 + A8) — xong 03/12/2026
+
+- `docker-compose.yml` đổi thành 3 file:
+  - `compose.yaml`: phần chung (postgres, seq, db-migrator, api, worker), giá trị mặc định chỉ hợp cho máy lập trình.
+  - `compose.override.yaml`: Docker tự đọc trên máy lập trình. Build từ mã nguồn, Development, khoá dùng thử công khai, **Mailpit** (`http://localhost:8025`), mở cổng 5432/8080, Seq không đăng nhập.
+  - `compose.prod.yaml`: image từ GHCR, Production, Caddy + web (Next.js), `restart: unless-stopped`, giới hạn RAM từng container, log Docker 10 MB × 5. Mọi khoá bí mật bắt buộc (`${VAR:?}`): thiếu một biến thì `docker compose` dừng và báo tên biến. Chỉ Caddy mở cổng (80, 443); Seq chỉ trên `127.0.0.1:5380` (xem qua SSH). API không nhận cấu hình SMTP, chỉ Worker.
+- `deploy/Caddyfile`: `/api/*` → API, còn lại → web; `/health/*` trả 404 từ ngoài; HSTS và các header bảo mật, nén, giới hạn thân yêu cầu 2 MB; HTTP tự chuyển sang HTTPS.
+- **IP thật (A8):** Caddy chỉ tin `CF-Connecting-IP` khi kết nối đến từ dải IP Cloudflare, rồi **thay** `X-Forwarded-For` bằng IP đó. Caddy có địa chỉ cố định `172.30.0.10` trong mạng Docker cố định; API chỉ tin `X-Forwarded-For` từ đúng địa chỉ này (`RateLimit:TrustedProxies`).
+- `.env.prod.example`: danh sách biến cho máy chủ. `.gitignore` chặn `.env.*` (trừ `*.example`) và `deploy/certs/`.
+- Workflow `backend-publish`: sau khi `backend-ci` xanh trên `main` (hoặc khi gắn tag `v*`), build đúng commit đó và đẩy 3 image lên GHCR với tag `sha-<7 ký tự>` và `main` / `v…`. Không có tag `latest`.
+- Repo frontend, nhánh `claude/frontend-publish`: workflow `frontend-publish` tương tự cho image `tutor-management-web`; `NEXT_PUBLIC_GOOGLE_CLIENT_ID` lấy từ biến repo.
+- Hướng dẫn từng bước: [TRIEN-KHAI-MAY-CHU.md](TRIEN-KHAI-MAY-CHU.md). README mục 20 cập nhật.
+- **Khác với kế hoạch:**
+  - Caddy **không tự xin chứng chỉ**: vì có Cloudflare đứng trước (C6), Caddy dùng chứng chỉ gốc Cloudflare (Full strict).
+  - Caddy bản chuẩn **không có** giới hạn số yêu cầu. Lớp giới hạn ngoài cho `/api/v1/auth/` chuyển sang một luật rate limiting của Cloudflare (gói miễn phí có 1 luật), ghi ở bước 2 của hướng dẫn. API vẫn tự giới hạn đăng nhập theo IP.
+- **Đã kiểm trên Docker (máy lập trình):**
+  - Dev: `docker compose up --build` chạy đủ; một email xếp vào hàng đợi hiện trong Mailpit; Swagger 200.
+  - Prod (image dựng sẵn, chứng chỉ tự ký, tên `tutor.test`): trang chủ 200; `/swagger` 404; `/health/ready` 404; `/dev/google-login` 404; API qua Caddy trả 401; HTTP → 308 sang HTTPS; có HSTS, `X-Frame-Options`, gzip; thân yêu cầu 3 MB → 413; Postgres không mở cổng; `db-migrator` thoát 0; api, web, worker `healthy`.
+  - IP thật (giới hạn tạm 3 lần/phút): gửi từ máy không phải Cloudflare với `CF-Connecting-IP`/`X-Forwarded-For` giả khác nhau → vẫn bị tính là một người (lần 4 bị 429). Giả lập Cloudflare (cho Caddy tin dải nội bộ): người A bị 429 ở lần 4, người B (gửi kèm `X-Forwarded-For` của A) vẫn 401, tức là API tính theo IP Caddy đưa vào và header giả bị thay.
+  - `actionlint` sạch cho cả 2 workflow.
+- **Chưa kiểm:** chạy thật trên VPS với Cloudflare, và workflow đẩy GHCR (chỉ chạy được trên GitHub sau khi merge).
+- **Để lại:** sao lưu database (PR 5, A6); khoá bí mật dạng file Docker secrets (PR 6, A7). Log khởi động có dòng `libgssapi_krb5.so.2: cannot open shared object file` từ Npgsql: vô hại (không dùng Kerberos), đã có từ trước.

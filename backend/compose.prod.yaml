@@ -1,0 +1,139 @@
+# Server. Use together with compose.yaml, never with compose.override.yaml:
+#   docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod pull
+#   docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d
+# Step by step: docs/TRIEN-KHAI-MAY-CHU.md. Every secret below is required (`:?`): the stack refuses to start without it.
+#
+# Traffic: user -> Cloudflare -> Caddy (443, this file) -> api:8080 for /api/*, web:3000 for everything else.
+# Only Caddy publishes ports. Postgres, the API, the Worker and Seq are reachable only inside the Docker network
+# (Seq's UI only on the server's own localhost, for an SSH tunnel).
+
+x-restart-and-logs: &restart-and-logs
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-production-database-url: &production-database-url
+  ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+
+x-payments: &payments
+  # A7 (secret files and key rotation) replaces these variables with Docker secrets.
+  Payments__EncryptionKeys__k1: ${PAYMENTS_ENCRYPTION_KEY_K1:?Set PAYMENTS_ENCRYPTION_KEY_K1 in .env.prod}
+  Payments__ActiveKeyId: k1
+  Payments__FingerprintKey: ${PAYMENTS_FINGERPRINT_KEY:?Set PAYMENTS_FINGERPRINT_KEY in .env.prod}
+
+x-email: &email
+  Frontend__BaseUrl: https://${DOMAIN:?Set DOMAIN in .env.prod}
+  EmailDelivery__Provider: Smtp
+  EmailDelivery__Smtp__Host: ${SMTP_HOST:?Set SMTP_HOST in .env.prod}
+  EmailDelivery__Smtp__Port: ${SMTP_PORT:-587}
+  EmailDelivery__Smtp__Security: ${SMTP_SECURITY:-StartTls}
+  EmailDelivery__Smtp__AuthenticationRequired: "true"
+  EmailDelivery__Smtp__Username: ${SMTP_USERNAME:?Set SMTP_USERNAME in .env.prod}
+  EmailDelivery__Smtp__Password: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in .env.prod}
+  EmailDelivery__Smtp__FromAddress: ${SMTP_FROM_ADDRESS:?Set SMTP_FROM_ADDRESS in .env.prod}
+
+services:
+  postgres:
+    <<: *restart-and-logs
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  seq:
+    <<: *restart-and-logs
+    environment:
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD:?Set SEQ_ADMIN_PASSWORD in .env.prod}
+      # Seq caches as much as it may; keep it well inside its limit.
+      SEQ_CACHE_SYSTEMRAMTARGET: "0.5"
+    ports:
+      - "127.0.0.1:5380:80"
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  db-migrator:
+    image: ${IMAGE_PREFIX:-ghcr.io/zeit2808/tutor-management}-migrator:${IMAGE_TAG:?Set IMAGE_TAG in .env.prod}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    environment:
+      <<: *production-database-url
+      DOTNET_ENVIRONMENT: Production
+
+  api:
+    <<: *restart-and-logs
+    image: ${IMAGE_PREFIX:-ghcr.io/zeit2808/tutor-management}-api:${IMAGE_TAG:?Set IMAGE_TAG in .env.prod}
+    environment:
+      # No SMTP settings here: only the Worker sends email.
+      <<: [*production-database-url, *payments]
+      ASPNETCORE_ENVIRONMENT: Production
+      Frontend__BaseUrl: https://${DOMAIN:?Set DOMAIN in .env.prod}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env.prod}
+      GoogleAuth__ClientId: ${GOOGLE_CLIENT_ID:-}
+      # Browser and API share one origin behind Caddy; listed anyway so a misconfigured proxy fails closed.
+      Cors__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env.prod}
+      # Caddy's fixed address (below). The API takes the client IP that Caddy puts in X-Forwarded-For only from it,
+      # so the per-IP login limit counts real users, not Cloudflare or Caddy (A8).
+      RateLimit__TrustedProxies__0: ${CADDY_IP:-172.30.0.10}
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  worker:
+    <<: *restart-and-logs
+    image: ${IMAGE_PREFIX:-ghcr.io/zeit2808/tutor-management}-worker:${IMAGE_TAG:?Set IMAGE_TAG in .env.prod}
+    environment:
+      <<: [*production-database-url, *payments, *email]
+      DOTNET_ENVIRONMENT: Production
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  web:
+    <<: *restart-and-logs
+    image: ${WEB_IMAGE:-ghcr.io/zeit2808/tutor-management-web}:${WEB_TAG:?Set WEB_TAG in .env.prod}
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  caddy:
+    <<: *restart-and-logs
+    image: caddy:2.11.9-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.prod}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Cloudflare origin certificate (docs/TRIEN-KHAI-MAY-CHU.md, step 3).
+      - ${CADDY_CERT_DIR:-./deploy/certs}:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: ${CADDY_IP:-172.30.0.10}
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed so Caddy's address (CADDY_IP) is known to the API. Change both if it clashes with the server's networks.
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+
+volumes:
+  caddy_data:
+  caddy_config:

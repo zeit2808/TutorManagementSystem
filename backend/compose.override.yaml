@@ -1,0 +1,69 @@
+# Developer machine. Docker Compose loads this file automatically next to compose.yaml, so `docker compose up --build`
+# builds the images from source, runs in Development and delivers every email to Mailpit.
+#   API      http://localhost:8080   (Swagger: /swagger)
+#   Mailpit  http://localhost:8025   (every email the Worker sends)
+#   Seq      http://localhost:5380   (no login: development only)
+#   Postgres localhost:5432          (stop a Postgres installed on Windows first, or change the port)
+
+# Development-only values so `docker compose up` works without a .env file. They are public: never use them on a server.
+x-development-secrets: &development-secrets
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:-ZGV2ZWxvcG1lbnQtb25seS1qd3Qtc2lnbmluZy1rZXktbmV2ZXItdXNlLW9uLWEtc2VydmVyLTAxMjM0NTY3ODk=}
+  Payments__EncryptionKeys__dev: ${PAYMENTS_ENCRYPTION_KEY:-ZGV2LW9ubHktcGF5bWVudHMtZW5jcnlwdGlvbi1rMzI=}
+  Payments__ActiveKeyId: dev
+  Payments__FingerprintKey: ${PAYMENTS_FINGERPRINT_KEY:-ZGV2LW9ubHktcGF5bWVudHMtZmluZ2VycHJpbnQta2V5}
+
+x-mailpit: &mailpit
+  EmailDelivery__Provider: Smtp
+  EmailDelivery__Smtp__Host: mailpit
+  EmailDelivery__Smtp__Port: "1025"
+  EmailDelivery__Smtp__Security: None
+  EmailDelivery__Smtp__AuthenticationRequired: "false"
+  EmailDelivery__Smtp__FromAddress: no-reply@tutor.local
+
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+
+  seq:
+    environment:
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    ports:
+      - "127.0.0.1:5380:80"
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  db-migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+    environment:
+      DOTNET_ENVIRONMENT: Development
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    environment:
+      <<: [*development-secrets, *mailpit]
+      ASPNETCORE_ENVIRONMENT: Development
+      Cors__AllowedOrigins__0: ${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "8080:8080"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    environment:
+      <<: [*development-secrets, *mailpit]
+      DOTNET_ENVIRONMENT: Development
+    depends_on:
+      mailpit:
+        condition: service_started

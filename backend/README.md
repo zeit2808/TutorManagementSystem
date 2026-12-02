@@ -779,7 +779,7 @@ ConnectionStrings__MainDatabase
 Không commit password thật trong:
 
 - `appsettings.json`.
-- `docker-compose.yml`.
+- `compose*.yaml` (giá trị thật nằm trong `.env.prod` trên máy chủ, không commit).
 - launch settings.
 - test source.
 
@@ -1029,16 +1029,28 @@ Không dùng EF InMemory để khẳng định query PostgreSQL hoạt động �
 
 ---
 
-## 20. Bước 17 - Docker Compose tùy chọn
+## 20. Bước 17 - Docker Compose
 
-Development compose nên có:
+Ba file, Docker tự ghép:
 
-```text
-postgres
-db-migrator
-api
-worker
+| File | Dùng khi | Nội dung |
+|---|---|---|
+| `compose.yaml` | Mọi nơi | postgres, seq, db-migrator, api, worker |
+| `compose.override.yaml` | Máy lập trình (Docker tự đọc) | Build từ mã nguồn, Development, khoá dùng thử, Mailpit, mở cổng |
+| `compose.prod.yaml` | Máy chủ thật | Image từ GHCR, Production, Caddy, web, bắt buộc mọi khoá bí mật |
+
+Trên máy lập trình:
+
+```powershell
+docker compose up --build
 ```
+
+| Địa chỉ | Là gì |
+|---|---|
+| `http://localhost:8080/swagger` | API |
+| `http://localhost:8025` | Mailpit: mọi email Worker gửi (xác thực tài khoản, đặt lại mật khẩu, nhắc học phí) |
+| `http://localhost:5380` | Seq: log, trace (không cần đăng nhập, chỉ máy lập trình) |
+| `localhost:5432` | PostgreSQL |
 
 Thứ tự:
 
@@ -1048,6 +1060,9 @@ postgres healthy
       -> api starts
       -> worker starts
 ```
+
+Máy chủ thật: `docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d`, từng bước trong
+[docs/TRIEN-KHAI-MAY-CHU.md](docs/TRIEN-KHAI-MAY-CHU.md).
 
 Cả ba image build từ **một** file `backend/Dockerfile`, chọn bằng `--target api | worker | migrator`
 (ví dụ `docker build --target api -t tutor-api .`). Bước tải thư viện NuGet được lưu đệm: sửa code C# mà không

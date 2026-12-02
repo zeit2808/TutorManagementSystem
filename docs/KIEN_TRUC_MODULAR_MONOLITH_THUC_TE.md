@@ -143,7 +143,7 @@ TutorManagementSystem/
 ├─ .editorconfig
 ├─ .gitignore
 ├─ .env.example
-├─ docker-compose.yml
+├─ compose.yaml
 ├─ README.md
 │
 ├─ src/
