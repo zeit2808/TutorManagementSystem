@@ -21,7 +21,8 @@ services:
   db-migrator:
     build:
       context: .
-      dockerfile: src/Hosts/TutorManagement.DbMigrator/Dockerfile
+      dockerfile: Dockerfile
+      target: migrator
     environment:
       ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}
     depends_on:
@@ -32,7 +33,8 @@ services:
   api:
     build:
       context: .
-      dockerfile: src/Hosts/TutorManagement.Api/Dockerfile
+      dockerfile: Dockerfile
+      target: api
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
@@ -47,7 +49,8 @@ services:
   worker:
     build:
       context: .
-      dockerfile: src/Hosts/TutorManagement.Worker/Dockerfile
+      dockerfile: Dockerfile
+      target: worker
     environment:
       DOTNET_ENVIRONMENT: Development
       ConnectionStrings__MainDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tutor_management};Username=${POSTGRES_USER:-tutor_app};Password=${POSTGRES_PASSWORD:-local-development-only}

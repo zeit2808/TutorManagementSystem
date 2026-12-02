@@ -127,6 +127,54 @@ public sealed class ApiSmokeTests : IClassFixture<WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("client-request-42")]
+    [InlineData("line\r\nInjected: header")]
+    [InlineData(null)]
+    public async Task Response_trace_id_is_the_servers_own_and_matches_the_correlation_header(string? clientId)
+    {
+        using var request = CreateAuthorizedRequest("PlatformAdmin");
+        if (clientId is not null)
+            request.Headers.TryAddWithoutValidation("X-Correlation-ID", clientId);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var header = Assert.Single(response.Headers.GetValues("X-Correlation-ID"));
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(header, body.RootElement.GetProperty("traceId").GetString());
+        Assert.NotEqual(clientId, header);
+        Assert.InRange(header.Length, 1, 64);
+    }
+
+    [Fact]
+    public async Task Oversized_client_correlation_id_is_not_echoed()
+    {
+        using var request = CreateAuthorizedRequest("PlatformAdmin");
+        var huge = new string('a', 5_000);
+        request.Headers.TryAddWithoutValidation("X-Correlation-ID", huge);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var header = Assert.Single(response.Headers.GetValues("X-Correlation-ID"));
+        Assert.NotEqual(huge, header);
+        Assert.InRange(header.Length, 1, 64);
+    }
+
+    [Fact]
+    public async Task W3C_traceparent_becomes_the_response_trace_id()
+    {
+        const string traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        using var request = CreateAuthorizedRequest("PlatformAdmin");
+        request.Headers.TryAddWithoutValidation("traceparent", $"00-{traceId}-00f067aa0ba902b7-01");
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(traceId, Assert.Single(response.Headers.GetValues("X-Correlation-ID")));
+    }
+
     [Fact]
     public async Task OpenApi_document_is_available_in_development()
     {
