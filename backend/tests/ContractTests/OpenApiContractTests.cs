@@ -1,5 +1,4 @@
-﻿using System.Runtime.CompilerServices;
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -157,8 +156,18 @@ public sealed class OpenApiContractTests(OpenApiContractTests.Factory factory) :
         _ => node.DeepClone()
     };
 
-    private static string SnapshotPath([CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "Snapshots", "openapi.v1.json");
+    // Found from the test binary, not [CallerFilePath]: CI builds set ContinuousIntegrationBuild, which maps source
+    // paths to /_/ so the compile-time path does not exist on the runner.
+    private static string SnapshotPath()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "TutorManagementSystem.sln")))
+                return Path.Combine(dir.FullName, "tests", "ContractTests", "Snapshots", "openapi.v1.json");
+        }
+
+        throw new DirectoryNotFoundException("Could not find the backend root (TutorManagementSystem.sln).");
+    }
 
     public sealed class Factory : WebApplicationFactory<Program>
     {
