@@ -1033,6 +1033,13 @@ postgres healthy
       -> worker starts
 ```
 
+Cả ba image build từ **một** file `backend/Dockerfile`, chọn bằng `--target api | worker | migrator`
+(ví dụ `docker build --target api -t tutor-api .`). Bước tải thư viện NuGet được lưu đệm: sửa code C# mà không
+đổi `*.csproj` hay `Directory.Packages.props` thì lần build sau không tải lại thư viện. Image chạy bằng tài khoản
+thường `app`; image API tự kiểm tra `/health/live` (`docker ps` hiện `healthy`). Worker cần các khoá
+`Payments:EncryptionKeys`, `Payments:ActiveKeyId`, `Payments:FingerprintKey` giống API, nếu không phần thanh toán
+báo lỗi mỗi giây.
+
 Docker Compose được giữ lại cho CI, kiểm thử môi trường sạch hoặc khi cả team cần
 một phiên bản PostgreSQL đồng nhất. Luồng phát triển chính hiện tại dùng
 PostgreSQL cài trực tiếp trên Windows để dễ xem dữ liệu bằng pgAdmin/psql.
