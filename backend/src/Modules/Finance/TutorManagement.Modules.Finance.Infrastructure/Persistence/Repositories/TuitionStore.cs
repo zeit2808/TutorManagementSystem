@@ -30,6 +30,29 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
         }
     }
 
+    /// <summary>
+    /// R5 step 4: the center lock in shared mode, then the student's own lock. Payments of different students run
+    /// side by side; anything that takes <see cref="BeginCenterGuardAsync"/> still waits for all of them (and they for it).
+    /// Always center first, then student, so two holders can never wait on each other.
+    /// </summary>
+    public async Task<ITuitionGuard> BeginStudentGuardAsync(Guid centerId, Guid studentId, CancellationToken token)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
+        try
+        {
+            var center = $"finance:{centerId}";
+            var student = $"finance:{centerId}:{studentId}";
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock_shared(hashtextextended({center}, 0))", token);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({student}, 0))", token);
+            return new Guard(transaction);
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
     public async Task<ITuitionGuard> BeginSnapshotAsync(CancellationToken token)
     {
         // REPEATABLE READ: every query of the ledger sees the same snapshot, without blocking anyone.
@@ -64,6 +87,30 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
 
     public async Task<IReadOnlyList<Receipt>> ListReceiptsAsync(Guid centerId, CancellationToken token) =>
         await db.Receipts.Include(x => x.Allocations).Where(x => x.CenterId == centerId).ToArrayAsync(token);
+
+    public async Task<IReadOnlyList<TuitionCharge>> ListChargesOfStudentsAsync(Guid centerId,
+        IReadOnlyCollection<Guid> studentIds, IReadOnlyCollection<Guid> enrollmentIds, CancellationToken token)
+    {
+        var students = studentIds.ToArray();
+        var enrollments = enrollmentIds.ToArray();
+        return await db.TuitionCharges.Where(x => x.CenterId == centerId &&
+            (students.Contains(x.StudentId) || enrollments.Contains(x.EnrollmentId))).ToArrayAsync(token);
+    }
+
+    public async Task<IReadOnlyList<TuitionDiscount>> ListDiscountsOfStudentsAsync(Guid centerId,
+        IReadOnlyCollection<Guid> studentIds, CancellationToken token)
+    {
+        var students = studentIds.ToArray();
+        return await db.TuitionDiscounts.Where(x => x.CenterId == centerId && students.Contains(x.StudentId)).ToArrayAsync(token);
+    }
+
+    public async Task<IReadOnlyList<Receipt>> ListReceiptsOfStudentsAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
+        CancellationToken token)
+    {
+        var students = studentIds.ToArray();
+        return await db.Receipts.Include(x => x.Allocations)
+            .Where(x => x.CenterId == centerId && students.Contains(x.StudentId)).ToArrayAsync(token);
+    }
 
     public Task<FinanceSettings?> FindSettingsAsync(Guid centerId, CancellationToken token) =>
         db.FinanceSettings.SingleOrDefaultAsync(x => x.CenterId == centerId, token);

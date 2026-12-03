@@ -6,6 +6,8 @@
 
 **Đã sửa bước 1 và 2** (mục "Sau khi sửa" bên dưới): với trung tâm 3 năm, màn tổng quan còn ~1,1 s, ghi một lần thu tiền giữ khoá sổ ~1,9 s.
 
+**Đã sửa bước 4** (mục "Sau khi sửa bước 4"): ghi một lần thu tiền chỉ đọc và khoá đúng một học sinh, còn ~30 ms; nhiều người thu tiền cho các học sinh khác nhau không còn xếp hàng.
+
 ---
 
 ## Cách đo
@@ -129,6 +131,30 @@ Còn lại:
 
 - **Ghi tiền vẫn giữ khoá sổ ~1,9 s** với trung tâm 3 năm (người thứ 4 chờ ~5,7 s), vì vẫn đọc cả trung tâm *có theo dõi* rồi lập khoản thu trước khi ghi. Đây là bước 3 và 4.
 - Số đo dao động giữa các lần chạy trên máy lập trình (ví dụ "ghi một lần thu tiền" của trung tâm 1 năm: 358 ms ở một lần đo chỉ có bước 1, 812 ms ở lần này, dù bước 2 không đụng tới đường ghi). So sánh nên xem độ lớn (giây so với phút), không phải từng chục mili-giây.
+
+## Sau khi sửa bước 4 (04/12/2026)
+
+Làm bước 4 trước bước 3, vì đây là chỗ người dùng phải chờ và xếp hàng.
+
+- **Khoá theo học sinh.** Ghi tiền giờ lấy khoá sổ của trung tâm ở chế độ *dùng chung* (`pg_advisory_xact_lock_shared`), rồi khoá riêng của học sinh đó (`TuitionStore.BeginStudentGuardAsync`). Ghi tiền cho các học sinh khác nhau chạy song song. Mọi việc khác vẫn lấy khoá sổ *độc quyền* như cũ (lập khoản thu khi màn hình cần lưu, đổi học phí, giảm giá, huỷ biên lai, ngân hàng tự ghi, bảng lương), nên vẫn chờ mọi lần ghi tiền đang chạy và ngược lại. Luôn khoá trung tâm trước, học sinh sau, nên không thể có hai bên chờ nhau mãi.
+- **Chỉ đọc một học sinh.** `CenterLedger.LoadStudentAsync` đọc lớp, học phí, mốc kỳ, danh sách học sinh của cả trung tâm (ít dòng, cần để theo hồ sơ đã gộp), còn ghi danh, buổi học, khoản thu, giảm giá, biên lai chỉ của học sinh đó và các hồ sơ đã gộp vào họ. Rồi lập khoản thu kỳ mới **chỉ cho học sinh đó** và ghi tiền như trước.
+- **Quay về khoá cả trung tâm** khi việc lập khoản thu chạm tới dòng dùng chung: lớp chưa có mốc kỳ đầu, hoặc còn dòng của hồ sơ đã gộp chưa chuyển sang hồ sơ mới (`CenterLedger.LeftScope`). Khi đó làm lại đúng như trước bước 4.
+- Số biên lai vẫn cấp từ một bộ đếm của trung tâm (khoá dòng tới lúc lưu), nên các lần ghi tiền chỉ nối nhau ở đoạn cuối, vài mili-giây.
+- Test `RealPostgresTuitionStudentPaymentTests`: (1) khi khoá của học sinh B đang bị giữ, ghi tiền cho A vẫn chạy, lập đúng kỳ mới của A và không lập cho B; khi khoá cả trung tâm đang bị giữ, ghi tiền cho B phải chờ, rồi lập và trả kỳ mới của B. (2) lớp chưa có mốc kỳ và hồ sơ vừa gộp thì quay về khoá cả trung tâm, kết quả giống trước.
+
+Bài đo (giá trị giữa, mili-giây):
+
+| Bước | 1 năm: sau bước 2 | 1 năm: sau bước 4 | 3 năm: sau bước 2 | 3 năm: sau bước 4 |
+|---|---:|---:|---:|---:|
+| Ghi một lần thu tiền (cả lần gọi) | 812 | 29 | 1.859 | 26 |
+| 4 người thu tiền cùng lúc, người cuối | 1.533 | 112 | 5.660 | 45 |
+
+Các màn hình chỉ đọc không đổi ở bước này; lần đo này chúng nhanh hơn lần trước (ví dụ tổng quan 3 năm 579 ms so với 1.120 ms) chỉ vì máy dao động giữa các lần chạy.
+
+Còn lại:
+
+- Ngân hàng tự ghi (`PaymentBooker`), gán chuyển khoản bằng tay (`PaymentQueue`), mã QR, huỷ biên lai, chỉnh khoản thu, giảm giá vẫn đọc cả trung tâm dưới khoá độc quyền. Có thể chuyển dần sang khoá theo học sinh theo cùng cách nếu cần.
+- Bước 3 (lập khoản thu bằng việc chạy nền) và bước 5 (lưu sẵn tổng "đã trả") chưa làm. Màn hình chỉ đọc với trung tâm 3 năm vẫn ~0,5–1 s.
 
 ## Thống kê truy vấn chậm (H2)
 

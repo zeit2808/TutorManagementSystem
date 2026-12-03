@@ -172,9 +172,37 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
             Domain.Payments.PaymentProviderMode.Auto)
             return Result<ReceiptDto>.Failure(TuitionErrors.BankTransferIsAutomatic);
 
+        // R5 step 4: only this student's rows, under their own lock, so payments for different students do not queue
+        // behind each other or behind the whole center being loaded. Falls back to the center guard when billing this
+        // student would touch shared rows or a merge is still being followed.
+        var owner = CenterLedger.Resolve((await reader.ListStudentsAsync(centerId, token)).ToDictionary(x => x.Id), studentId);
+        store.Detach();
+        await using (var studentGuard = await store.BeginStudentGuardAsync(centerId, owner, token))
+        {
+            var scoped = await CenterLedger.LoadStudentAsync(centerId, owner, store, reader, token);
+            if (scoped is not null)
+            {
+                scoped.Sync(today, now);
+                if (!scoped.LeftScope)
+                    return await BookPaymentAsync(scoped, studentGuard, studentId, amount, how, day, payerName, note,
+                        chargeIds, requestId, actorId, now, token);
+            }
+        }
+
+        store.Detach();
         await using var guard = await store.BeginCenterGuardAsync(centerId, token);
         var ledger = await CenterLedger.LoadAsync(centerId, store, reader, token);
-        ledger.Sync(today, now);
+        now = clock.UtcNow;
+        ledger.Sync(FinanceTime.LocalDate(now), now);
+        return await BookPaymentAsync(ledger, guard, studentId, amount, how, day, payerName, note, chargeIds, requestId,
+            actorId, now, token);
+    }
+
+    private async Task<Result<ReceiptDto>> BookPaymentAsync(CenterLedger ledger, ITuitionGuard guard, Guid studentId,
+        long amount, PaymentMethod how, DateOnly day, string? payerName, string? note, IReadOnlyList<Guid>? chargeIds,
+        Guid? requestId, Guid actorId, DateTimeOffset now, CancellationToken token)
+    {
+        var centerId = ledger.CenterId;
         if (requestId is { } request && ledger.Receipts.FirstOrDefault(x => x.RequestId == request) is { } replay)
         {
             if (replay.StudentId != ledger.Resolve(studentId) || replay.Amount != amount)
