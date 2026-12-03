@@ -10,6 +10,7 @@ namespace TutorManagement.Modules.Finance.Application.Tuition;
 public sealed class CenterLedger
 {
     private readonly Dictionary<Guid, TuitionStudentRow> _students;
+    private readonly Dictionary<Guid, TuitionEnrollmentRow> _enrollmentsById;
     private readonly ILookup<Guid, TuitionSessionRow> _sessions;
     private readonly ILookup<Guid, TuitionMissedSessionRow> _missed;
     private readonly ILookup<Guid, TuitionAbsenceRow> _absences;
@@ -28,6 +29,7 @@ public sealed class CenterLedger
         Anchors = anchors.ToDictionary(x => x.ClassId, x => x.AnchorDate);
         _sessions = sessions.OrderBy(x => x.StartUtc).ToLookup(x => x.ClassId);
         Enrollments = enrollments;
+        _enrollmentsById = enrollments.ToDictionary(x => x.Id);
         _students = students.ToDictionary(x => x.Id);
         _missed = missed.OrderBy(x => x.StartUtc).ToLookup(x => x.ClassId);
         _absences = absences.OrderBy(x => x.StartUtc).ToLookup(x => x.EnrollmentId);
@@ -48,6 +50,14 @@ public sealed class CenterLedger
     public FinanceSettings Settings { get; }
     public IReadOnlyList<ClassBillingAnchor> NewAnchors => _newAnchors;
     public IReadOnlyList<TuitionCharge> NewCharges => _newCharges;
+
+    /// <summary>
+    /// True once this ledger changed money or ownership on a loaded row: spread or released money, voided a receipt,
+    /// closed a cycle early or moved rows to a merged profile. With <see cref="NewAnchors"/> and
+    /// <see cref="NewCharges"/> it says whether a sync has something to save, without asking the change tracker, so
+    /// read-only screens can load untracked (R5 step 2).
+    /// </summary>
+    public bool Changed { get; private set; }
 
     public static async Task<CenterLedger> LoadAsync(Guid centerId, ITuitionStore store, ITuitionAcademicsReader reader,
         CancellationToken token)
@@ -90,7 +100,7 @@ public sealed class CenterLedger
     /// </summary>
     public IReadOnlyList<MissedSessionDto> MissedFor(TuitionCharge charge)
     {
-        var enrollment = Enrollments.FirstOrDefault(x => x.Id == charge.EnrollmentId);
+        var enrollment = _enrollmentsById.GetValueOrDefault(charge.EnrollmentId);
         var from = enrollment?.EnrolledAtUtc ?? DateTimeOffset.MinValue;
         var until = enrollment?.WithdrawnAtUtc ?? DateTimeOffset.MaxValue;
         bool InCycle(DateTimeOffset start)
@@ -116,17 +126,60 @@ public sealed class CenterLedger
 
     // ---------------- money ----------------
 
-    public long PaidFor(Guid chargeId)
+    /// <summary>
+    /// What live receipts have spread over each charge, built once (R5 step 1, docs/DO-TOC-DO-HOC-PHI.md): summing every
+    /// receipt again for each charge made screens cost charges × receipts. Kept exact by the only ways money moves:
+    /// <see cref="Spread"/> and <see cref="ReleaseExcess"/> adjust it, <see cref="VoidReceipt"/> takes a receipt out,
+    /// and a receipt added to <see cref="Receipts"/> rebuilds it on the next read.
+    /// </summary>
+    private Dictionary<Guid, long> Paid
     {
-        long paid = 0;
-        foreach (var receipt in Receipts)
+        get
         {
-            if (receipt.IsVoided) continue;
-            foreach (var line in receipt.Allocations)
-                if (line.ChargeId == chargeId) paid += line.Amount;
+            if (_paid is not null && _paidReceiptCount == Receipts.Count) return _paid;
+            var paid = new Dictionary<Guid, long>();
+            foreach (var receipt in Receipts)
+            {
+                if (receipt.IsVoided) continue;
+                foreach (var line in receipt.Allocations)
+                    paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) + line.Amount;
+            }
+            _paidReceiptCount = Receipts.Count;
+            return _paid = paid;
         }
-        return paid;
     }
+
+    private Dictionary<Guid, long>? _paid;
+    private int _paidReceiptCount;
+
+    public long PaidFor(Guid chargeId) => Paid.GetValueOrDefault(chargeId);
+
+    private void AddPaid(Guid chargeId, long amount)
+    {
+        if (amount == 0) return;
+        Changed = true;
+        var paid = Paid;
+        paid[chargeId] = paid.GetValueOrDefault(chargeId) + amount;
+    }
+
+    /// <summary>Voids a receipt of this ledger; its money stops counting towards the charges it paid.</summary>
+    public void VoidReceipt(Receipt receipt, string reason, Guid actorId, DateTimeOffset now)
+    {
+        var paid = Paid;
+        receipt.Void(reason, actorId, now);
+        Changed = true;
+        foreach (var line in receipt.Allocations)
+            paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) - line.Amount;
+    }
+
+    /// <summary>The charge with this id, from an index rebuilt whenever billing has added charges.</summary>
+    public TuitionCharge? FindCharge(Guid chargeId)
+    {
+        if (_chargeIndex is null || _chargeIndex.Count != Charges.Count) _chargeIndex = Charges.ToDictionary(x => x.Id);
+        return _chargeIndex.GetValueOrDefault(chargeId);
+    }
+
+    private Dictionary<Guid, TuitionCharge>? _chargeIndex;
 
     public long Remaining(TuitionCharge charge) => Math.Max(0, charge.Amount - PaidFor(charge.Id));
 
@@ -146,7 +199,7 @@ public sealed class CenterLedger
         foreach (var charge in ordered)
         {
             if (receipt.Unallocated <= 0) break;
-            receipt.Allocate(charge.Id, Remaining(charge), now);
+            AddPaid(charge.Id, receipt.Allocate(charge.Id, Remaining(charge), now));
         }
     }
 
@@ -166,7 +219,9 @@ public sealed class CenterLedger
                      .OrderByDescending(x => x.ReceivedOn).ThenByDescending(x => x.Number))
         {
             if (excess <= 0) break;
-            excess -= receipt.Release(charge.Id, excess);
+            var released = receipt.Release(charge.Id, excess);
+            AddPaid(charge.Id, -released);
+            excess -= released;
         }
     }
 
@@ -187,6 +242,9 @@ public sealed class CenterLedger
     public void Sync(DateOnly today, DateTimeOffset now)
     {
         var touched = new HashSet<Guid>();
+        // Charges per enrollment, looked up for every (enrollment, cycle): scanning all charges each time cost
+        // enrollments × cycles × charges (R5 step 1).
+        var byEnrollment = Charges.GroupBy(x => x.EnrollmentId).ToDictionary(x => x.Key, x => x.ToList());
         foreach (var classId in Fees.Select(x => x.ClassId).Distinct())
         {
             var sessions = SessionsOf(classId).ToArray();
@@ -199,32 +257,34 @@ public sealed class CenterLedger
             }
             var history = FeeHistory(classId);
             foreach (var enrollment in Enrollments.Where(x => x.ClassId == classId))
-                SyncEnrollment(enrollment, sessions, anchor, history, today, now, touched);
+                SyncEnrollment(enrollment, sessions, anchor, history, today, now, touched, byEnrollment);
         }
 
         foreach (var charge in Charges)
         {
-            var enrollment = Enrollments.FirstOrDefault(x => x.Id == charge.EnrollmentId);
+            var enrollment = _enrollmentsById.GetValueOrDefault(charge.EnrollmentId);
             var owner = Resolve(enrollment?.StudentId ?? charge.StudentId);
-            if (owner != charge.StudentId) { charge.MoveToStudent(owner); touched.Add(owner); }
+            if (owner != charge.StudentId) { charge.MoveToStudent(owner); touched.Add(owner); Changed = true; }
         }
         foreach (var receipt in Receipts)
         {
             var owner = Resolve(receipt.StudentId);
-            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner); touched.Add(owner); }
+            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner); touched.Add(owner); Changed = true; }
         }
         foreach (var discount in Discounts)
         {
             var owner = Resolve(discount.StudentId);
-            if (owner != discount.StudentId) discount.MoveToStudent(owner);
+            if (owner != discount.StudentId) { discount.MoveToStudent(owner); Changed = true; }
         }
         foreach (var studentId in touched.Concat(Receipts.Where(x => x.Unallocated > 0).Select(x => x.StudentId)).Distinct())
             SpreadCredit(studentId, now);
     }
 
     private void SyncEnrollment(TuitionEnrollmentRow enrollment, TuitionSessionRow[] sessions, DateOnly anchor,
-        IReadOnlyList<ClassFee> history, DateOnly today, DateTimeOffset now, HashSet<Guid> touched)
+        IReadOnlyList<ClassFee> history, DateOnly today, DateTimeOffset now, HashSet<Guid> touched,
+        Dictionary<Guid, List<TuitionCharge>> byEnrollment)
     {
+        if (!byEnrollment.TryGetValue(enrollment.Id, out var billed)) byEnrollment[enrollment.Id] = billed = [];
         var studentId = Resolve(enrollment.StudentId);
         var own = sessions.Where(x => x.StartUtc >= enrollment.EnrolledAtUtc).ToArray();
         if (own.Length == 0) return;
@@ -240,7 +300,7 @@ public sealed class CenterLedger
         var lastCycle = TuitionMath.CycleIndexOf(anchor, lastDay);
         for (var cycle = Math.Max(0, firstCycle); cycle <= lastCycle; cycle++)
         {
-            if (Charges.Any(x => x.EnrollmentId == enrollment.Id && x.CycleIndex == cycle)) continue;
+            if (billed.Exists(x => x.CycleIndex == cycle)) continue;
             var start = TuitionMath.CycleStart(anchor, cycle);
             var end = TuitionMath.CycleEnd(anchor, cycle);
             var window = InWindow(sessions, start, end);
@@ -256,13 +316,14 @@ public sealed class CenterLedger
                 Discounts.Where(x => x.StudentId == studentId && x.ClassId == enrollment.ClassId),
                 dueBase.AddDays(Settings.DueDays), now);
             Charges.Add(charge);
+            billed.Add(charge);
             _newCharges.Add(charge);
             touched.Add(studentId);
         }
 
         if (enrollment.WithdrawnAtUtc is not { } leftAt) return;
         var leftOn = FinanceTime.LocalDate(leftAt);
-        var current = Charges.FirstOrDefault(x => x.EnrollmentId == enrollment.Id && x.EndedOn is null &&
+        var current = billed.FirstOrDefault(x => x.EndedOn is null &&
             x.PeriodStart <= leftOn && x.PeriodEnd >= leftOn);
         if (current is null) return;
         var mine = InWindow(sessions, current.PeriodStart, current.PeriodEnd)
@@ -270,6 +331,7 @@ public sealed class CenterLedger
         var attended = mine.Count(x => x.StartUtc < leftAt);
         if (attended >= mine.Length) return;             // the whole cycle was taught: the month is due in full
         current.EndEarly(leftOn, attended, mine.Length, PaidFor(current.Id));
+        Changed = true;
         touched.Add(studentId);
     }
 

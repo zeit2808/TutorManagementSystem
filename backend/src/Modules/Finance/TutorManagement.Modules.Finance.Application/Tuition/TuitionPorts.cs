@@ -64,12 +64,10 @@ public interface ITuitionStore
 
     /// <summary>
     /// A read-only, consistent view of the center for screens: no lock, so readers never queue behind each other
-    /// or behind a writer. Disposing it without committing is the normal way to end it.
+    /// or behind a writer. Rows read inside it are not tracked (nothing read there can be saved), which makes
+    /// loading a large center several times cheaper. Disposing it without committing is the normal way to end it.
     /// </summary>
     Task<ITuitionGuard> BeginSnapshotAsync(CancellationToken token);
-
-    /// <summary>True when a loaded entity was modified or an entity was added since the last save.</summary>
-    bool HasChanges();
 
     Task<IReadOnlyList<ClassFee>> ListFeesAsync(Guid centerId, CancellationToken token);
     Task<IReadOnlyList<ClassBillingAnchor>> ListAnchorsAsync(Guid centerId, CancellationToken token);

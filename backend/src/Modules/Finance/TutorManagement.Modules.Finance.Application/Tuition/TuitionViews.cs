@@ -36,7 +36,6 @@ internal static class TuitionViews
     public static ReceiptDto Receipt(CenterLedger ledger, Receipt x, IReadOnlyDictionary<Guid, string> names)
     {
         var student = ledger.FindStudent(x.StudentId);
-        var charges = ledger.Charges.ToDictionary(c => c.Id);
         return new ReceiptDto
         {
             Id = x.Id, Number = x.Number, NumberText = Domain.Tuition.Receipt.FormatNumber(x.Number), StudentId = x.StudentId,
@@ -49,7 +48,7 @@ internal static class TuitionViews
             VoidedByName = x.VoidedByUserId is { } voider ? names.GetValueOrDefault(voider) : null, VoidReason = x.VoidReason,
             Lines = x.Allocations.Select(line =>
             {
-                var charge = charges.GetValueOrDefault(line.ChargeId);
+                var charge = ledger.FindCharge(line.ChargeId);
                 var cls = charge is null ? null : ledger.Classes.GetValueOrDefault(charge.ClassId);
                 return new ReceiptLineDto
                 {

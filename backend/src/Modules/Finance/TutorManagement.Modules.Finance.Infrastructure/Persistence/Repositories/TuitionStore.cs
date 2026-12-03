@@ -37,7 +37,11 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
         try
         {
             await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", token);
-            return new Guard(transaction);
+            // Read-only: track nothing read here (R5 step 2). Ending the snapshot restores tracking for the guarded
+            // unit of work that may follow on the same context.
+            var tracking = db.ChangeTracker.QueryTrackingBehavior;
+            db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+            return new Guard(transaction, () => db.ChangeTracker.QueryTrackingBehavior = tracking);
         }
         catch
         {
@@ -45,8 +49,6 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
             throw;
         }
     }
-
-    public bool HasChanges() => db.ChangeTracker.HasChanges();
 
     public async Task<IReadOnlyList<ClassFee>> ListFeesAsync(Guid centerId, CancellationToken token) =>
         await db.ClassFees.AsNoTracking().Where(x => x.CenterId == centerId).ToArrayAsync(token);
@@ -167,9 +169,14 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
 
     public sealed record IdText(Guid Id, string Text);
 
-    private sealed class Guard(IDbContextTransaction transaction) : ITuitionGuard
+    private sealed class Guard(IDbContextTransaction transaction, Action? onEnd = null) : ITuitionGuard
     {
         public Task CommitAsync(CancellationToken token) => transaction.CommitAsync(token);
-        public ValueTask DisposeAsync() => transaction.DisposeAsync();
+
+        public async ValueTask DisposeAsync()
+        {
+            try { await transaction.DisposeAsync(); }
+            finally { onEnd?.Invoke(); }
+        }
     }
 }
