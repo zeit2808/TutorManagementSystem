@@ -214,7 +214,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         var receipt = ledger.Receipts.FirstOrDefault(x => x.Id == receiptId);
         if (receipt is null) return Result<ReceiptDto>.Failure(TuitionErrors.NotFound);
         if (receipt.IsVoided) return Result<ReceiptDto>.Failure(TuitionErrors.AlreadyVoided);
-        receipt.Void(reason, actorId, now);
+        ledger.VoidReceipt(receipt, reason, actorId, now);
         ledger.SpreadCredit(receipt.StudentId, now);
         // K16: the transfer is still real money; it goes back to the queue to be assigned again.
         if (receipt.BankTransactionId is { } transfer &&
@@ -325,7 +325,8 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         {
             var snapshot = await CenterLedger.LoadAsync(centerId, store, reader, token);
             snapshot.Sync(today, now);
-            if (snapshot.NewAnchors.Count == 0 && snapshot.NewCharges.Count == 0 && !store.HasChanges())
+            // The snapshot is loaded untracked (R5 step 2), so the ledger itself says whether syncing changed anything.
+            if (snapshot.NewAnchors.Count == 0 && snapshot.NewCharges.Count == 0 && !snapshot.Changed)
                 return (snapshot, today);
         }
 

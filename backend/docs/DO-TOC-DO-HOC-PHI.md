@@ -4,6 +4,8 @@
 
 **Kết luận ngắn:** phần học phí chậm hơn nhiều so với ước tính trong kế hoạch, và chậm vì **code tính toán trong bộ nhớ**, không phải vì database. Với một trung tâm đã dùng 3 năm, mở màn tổng quan học phí mất từ **45 giây đến hơn 4 phút**; ghi một lần thu tiền giữ khoá sổ khoảng **8 giây**. Phải sửa trước khi có trung tâm thật dùng lâu (đợt R5 nên làm ngay, trước R2).
 
+**Đã sửa bước 1 và 2** (mục "Sau khi sửa" bên dưới): với trung tâm 3 năm, màn tổng quan còn ~1,1 s, ghi một lần thu tiền giữ khoá sổ ~1,9 s.
+
 ---
 
 ## Cách đo
@@ -98,6 +100,35 @@ Theo thứ tự lợi nhiều, rủi ro ít trước. Mỗi bước đo lại b�
 | 5 | Lưu sẵn tổng "đã trả" trên khoản thu, cập nhật cùng lúc khi ghi tiền; đối soát đêm kiểm tra lại | Màn hình chỉ đọc đúng trang đang xem (H1 bước 4) |
 
 Bước 1 và 2 nhỏ, không đổi dữ liệu, có thể làm trong một PR. Bước 3–5 đổi cách lập khoản thu và ghi tiền nên cần test kỹ hơn, mỗi bước một PR.
+
+## Sau khi sửa bước 1 và 2 (03/12/2026)
+
+Đã làm:
+
+- **Bước 1:** `CenterLedger` tính "đã trả" của mọi khoản thu một lần rồi cập nhật ngay khi tiền được phân bổ, trả lại hay khi huỷ biên lai (huỷ biên lai giờ đi qua `CenterLedger.VoidReceipt`). Cũng bỏ ba chỗ duyệt lặp khác cùng kiểu: `Sync` tìm khoản thu của từng lần ghi danh bằng bảng tra thay vì duyệt mọi khoản thu cho mỗi kỳ; tìm lần ghi danh của một khoản thu bằng bảng tra; xem biên lai không dựng lại bảng mọi khoản thu cho từng biên lai.
+- **Bước 2:** màn hình chỉ đọc đọc trung tâm **không theo dõi thay đổi**. Việc "có gì cần lưu không" giờ do chính `CenterLedger` báo (`Changed`, cùng các khoản thu và mốc kỳ mới) thay vì Entity Framework dò lại mọi đối tượng. Test `RealPostgresTuitionSnapshotTests` giữ đúng điều này: một học sinh nghỉ giữa kỳ, màn hình đầu tiên mở ra phải lưu việc đóng kỳ sớm; bỏ cờ `Changed` ở đó thì test đỏ.
+
+Cùng bài đo, cùng máy (giá trị giữa, mili-giây):
+
+| Bước | 1 năm: trước | 1 năm: sau | 3 năm: trước | 3 năm: sau |
+|---|---:|---:|---:|---:|
+| Đọc cả trung tâm từ database | 746 | 352 | 2.408 | 883 |
+| Đọc + lập khoản thu trong bộ nhớ | 1.139 | 280 | 6.221 | 521 |
+| Tổng quan học phí | 14.058 | 307 | 188.552 | 1.120 |
+| Danh sách khoản thu, trang đầu | 11.828 | 405 | 67.504 | 1.111 |
+| Danh sách khoản thu, tìm theo tên | 14.508 | 386 | 183.164 | 2.223 |
+| Học phí các lớp | 2.074 | 295 | 9.922 | 872 |
+| Tài khoản một học sinh | 1.371 | 276 | 7.553 | 673 |
+| Biên lai, trang đầu | 1.330 | 283 | 7.140 | 650 |
+| Ghi một lần thu tiền (giữ khoá sổ) | 1.334 | 812 | 8.059 | 1.859 |
+| 4 người thu tiền cùng lúc, người cuối | 4.463 | 1.533 | 22.973 | 5.660 |
+
+Bài đo cả hai trung tâm giờ chạy khoảng 2,5 phút thay vì 47 phút.
+
+Còn lại:
+
+- **Ghi tiền vẫn giữ khoá sổ ~1,9 s** với trung tâm 3 năm (người thứ 4 chờ ~5,7 s), vì vẫn đọc cả trung tâm *có theo dõi* rồi lập khoản thu trước khi ghi. Đây là bước 3 và 4.
+- Số đo dao động giữa các lần chạy trên máy lập trình (ví dụ "ghi một lần thu tiền" của trung tâm 1 năm: 358 ms ở một lần đo chỉ có bước 1, 812 ms ở lần này, dù bước 2 không đụng tới đường ghi). So sánh nên xem độ lớn (giây so với phút), không phải từng chục mili-giây.
 
 ## Thống kê truy vấn chậm (H2)
 
