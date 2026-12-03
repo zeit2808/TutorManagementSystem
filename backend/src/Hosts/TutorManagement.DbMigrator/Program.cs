@@ -62,6 +62,32 @@ foreach (var context in contexts)
     await context.Database.MigrateAsync();
 }
 
+// H2: query statistics. Only where the server preloads the library (compose.yaml does); the extension itself needs a
+// role allowed to create it. Either missing only costs the statistics, never the migration.
+await using (var connection = new NpgsqlConnection(connectionString))
+{
+    await connection.OpenAsync();
+    await using var preloaded = new NpgsqlCommand(
+        "SELECT current_setting('shared_preload_libraries') LIKE '%pg_stat_statements%'", connection);
+    if (await preloaded.ExecuteScalarAsync() is true)
+    {
+        try
+        {
+            await using var create = new NpgsqlCommand("CREATE EXTENSION IF NOT EXISTS pg_stat_statements", connection);
+            await create.ExecuteNonQueryAsync();
+            MigrationLog.QueryStatisticsOn(logger);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            MigrationLog.QueryStatisticsNotAllowed(logger);
+        }
+    }
+    else
+    {
+        MigrationLog.QueryStatisticsOff(logger);
+    }
+}
+
 if (builder.Environment.IsDevelopment())
 {
     var seedPassword = builder.Configuration["Seed:OwnerPassword"];
@@ -86,4 +112,15 @@ internal static partial class MigrationLog
 
     [LoggerMessage(EventId = 2002, Level = LogLevel.Information, Message = "Development owner account '{Username}' is available.")]
     internal static partial void OwnerSeeded(ILogger logger, string username);
+
+    [LoggerMessage(EventId = 2003, Level = LogLevel.Information, Message = "Query statistics (pg_stat_statements) are on.")]
+    internal static partial void QueryStatisticsOn(ILogger logger);
+
+    [LoggerMessage(EventId = 2004, Level = LogLevel.Information,
+        Message = "Query statistics are off: the server does not preload pg_stat_statements (docs/DO-TOC-DO-HOC-PHI.md).")]
+    internal static partial void QueryStatisticsOff(ILogger logger);
+
+    [LoggerMessage(EventId = 2005, Level = LogLevel.Warning,
+        Message = "pg_stat_statements is preloaded but this role may not create the extension; ask a superuser to run CREATE EXTENSION pg_stat_statements.")]
+    internal static partial void QueryStatisticsNotAllowed(ILogger logger);
 }

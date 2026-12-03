@@ -58,6 +58,8 @@ Mức ưu tiên dùng trong tài liệu:
 
 ### H1 (Nên làm, quan trọng nhất): phần học phí đọc toàn bộ lịch sử
 
+> **Đã đo (R1, 03/12/2026):** thực tế chậm hơn nhiều so với ước tính bên dưới. Trung tâm dùng 3 năm: màn tổng quan học phí 45 s đến hơn 4 phút, ghi một lần thu tiền giữ khoá sổ ~8 s. Nguyên nhân chính là phép tính "đã trả bao nhiêu" trong bộ nhớ, không phải database. Số đo và thứ tự sửa: [DO-TOC-DO-HOC-PHI.md](DO-TOC-DO-HOC-PHI.md).
+
 Mỗi lần mở bất kỳ màn hình học phí nào, hoặc mỗi lần ghi thu tiền, hệ thống đọc **tất cả** lớp, buổi học, ghi danh, khoản thu, biên lai… từ ngày trung tâm bắt đầu dùng. Sau đó mới lọc và chia trang ngay trong bộ nhớ.
 
 Khi ghi tiền, việc đọc này diễn ra trong lúc đang **khoá sổ** của trung tâm (khoá sổ: trong lúc một người đang ghi thì người khác phải đợi, để số liệu không bị lệch). Phần tự ghi tiền từ ngân hàng cũng làm y như vậy.
