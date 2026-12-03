@@ -1,0 +1,115 @@
+# Đo tốc độ phần học phí (R1)
+
+Đợt R1 trong `KE-HOACH-KIEN-TRUC-VA-VAN-HANH.md` (mục 3, H1 bước 1 và H2): đo thật trước khi sửa phần học phí.
+
+**Kết luận ngắn:** phần học phí chậm hơn nhiều so với ước tính trong kế hoạch, và chậm vì **code tính toán trong bộ nhớ**, không phải vì database. Với một trung tâm đã dùng 3 năm, mở màn tổng quan học phí mất từ **45 giây đến hơn 4 phút**; ghi một lần thu tiền giữ khoá sổ khoảng **8 giây**. Phải sửa trước khi có trung tâm thật dùng lâu (đợt R5 nên làm ngay, trước R2).
+
+---
+
+## Cách đo
+
+Bài đo là `tests/IntegrationTests/TuitionPerformanceTests.cs`. Nó **không** chạy cùng bộ test thường (CI bỏ qua), chỉ chạy khi bật biến `TM_PERF_TUITION=1`:
+
+```powershell
+$env:TM_PERF_TUITION = "1"
+$env:TM_E2E_CONNECTION_STRING = "Host=localhost;Port=55432;Database=tutor_management;Username=tutor_ci;Password=ci-only-password"
+dotnet test tests/IntegrationTests -c Release --filter "FullyQualifiedName~TuitionPerformanceTests"
+```
+
+- Nên chạy trên một Postgres riêng vứt đi được (ví dụ container `postgres:17.6-alpine` ở cổng 55432, đã chạy DbMigrator), vì bài đo ghi hàng chục nghìn dòng.
+- Kết quả in ra và ghi vào `TestResults/tuition-performance.md`. Dữ liệu giả bị xoá khi xong; đặt `TM_PERF_KEEP=1` để giữ lại mà xem bằng `psql`.
+- Với code hiện tại bài đo chạy **gần 50 phút**, phần lớn là chờ các màn hình chậm. Sau khi sửa sẽ nhanh hơn nhiều.
+
+Dữ liệu giả (mỗi trung tâm):
+
+- 50 lớp, mỗi lớp một giáo viên và một phòng riêng, 2 buổi mỗi tuần, học phí 600.000–1.000.000 đ/tháng từ ngày đầu.
+- 500 học sinh, mỗi lớp 12 em; cứ 3 tháng mỗi lớp có 2 em nghỉ và 2 em mới vào.
+- Mọi khoản thu trước kỳ đang chạy đã trả đủ bằng một biên lai tiền mặt. Kỳ đang chạy còn nợ.
+- Chưa có: điểm danh vắng, giảm giá, biên lai trả dư hay trả nhiều kỳ, chuyển khoản ngân hàng. Dữ liệu thật sẽ nặng hơn một chút, không nhẹ hơn.
+- "Hôm nay" cố định là 20/11/2026 để các lần đo so được với nhau.
+
+Mỗi bước chạy 1 lần làm nóng rồi 5 lần đo; bảng ghi nhỏ nhất / giữa / lớn nhất, đơn vị mili-giây.
+
+## Kết quả (03/12/2026, máy lập trình 16 CPU, Postgres 17.6 trong Docker)
+
+### Trung tâm dùng 1 năm
+
+50 lớp, 500 học sinh, 5.620 buổi học, 900 lần ghi danh, 7.620 khoản thu, 6.720 biên lai. Lập khoản thu cho cả năm trong một lần: 7,5 s.
+
+| Bước | nhỏ nhất | giữa | lớn nhất |
+|---|---:|---:|---:|
+| Đọc cả trung tâm từ database | 567 | 746 | 782 |
+| Đọc + lập khoản thu trong bộ nhớ | 930 | 1.139 | 1.189 |
+| Tổng quan học phí | 10.588 | 14.058 | 15.036 |
+| Danh sách khoản thu, trang đầu (còn nợ) | 11.395 | 11.828 | 13.518 |
+| Danh sách khoản thu, tìm theo tên | 12.034 | 14.508 | 16.127 |
+| Học phí các lớp | 1.945 | 2.074 | 2.359 |
+| Tài khoản một học sinh | 931 | 1.371 | 1.499 |
+| Biên lai, trang đầu | 951 | 1.330 | 1.575 |
+| Ghi một lần thu tiền (giữ khoá sổ) | 1.304 | 1.334 | 1.501 |
+| 4 người thu tiền cùng lúc (tổng 5.949) | 1.022 | 4.463 | 5.932 |
+
+### Trung tâm dùng 3 năm
+
+50 lớp, 500 học sinh, 16.080 buổi học, 1.700 lần ghi danh, 22.820 khoản thu, 21.120 biên lai. Lập khoản thu cho 3 năm trong một lần: 19,8 s.
+
+| Bước | nhỏ nhất | giữa | lớn nhất |
+|---|---:|---:|---:|
+| Đọc cả trung tâm từ database | 1.963 | 2.408 | 2.804 |
+| Đọc + lập khoản thu trong bộ nhớ | 4.715 | 6.221 | 7.877 |
+| Tổng quan học phí | 44.875 | 188.552 | 269.441 |
+| Danh sách khoản thu, trang đầu (còn nợ) | 39.746 | 67.504 | 97.895 |
+| Danh sách khoản thu, tìm theo tên | 51.355 | 183.164 | 223.520 |
+| Học phí các lớp | 9.820 | 9.922 | 10.862 |
+| Tài khoản một học sinh | 6.808 | 7.553 | 7.812 |
+| Biên lai, trang đầu | 6.554 | 7.140 | 7.711 |
+| Ghi một lần thu tiền (giữ khoá sổ) | 6.770 | 8.059 | 8.520 |
+| 4 người thu tiền cùng lúc (tổng 30.474) | 7.089 | 22.973 | 30.473 |
+
+### Phía database (`pg_stat_statements`, cả lần đo)
+
+| Câu lệnh | Số lần | Trung bình | Dòng mỗi lần |
+|---|---:|---:|---:|
+| Chờ khoá sổ (`pg_advisory_xact_lock`) | 22 | 2.406 ms | 1 |
+| Đọc mọi biên lai + phân bổ của trung tâm | 120 | 64 ms | 13.456 |
+| Đọc mọi khoản thu của trung tâm | 120 | 53 ms | 14.712 |
+| Đọc mọi buổi học | 120 | 15 ms | 10.850 |
+| Đọc ghi danh | 120 | 2 ms | 1.300 |
+
+## Đọc kết quả
+
+1. **Database không phải chỗ chậm.** Mỗi lần đọc cả trung tâm 3 năm chỉ tốn khoảng 140 ms trong Postgres. Thời gian chờ lớn nhất ở database là **chờ khoá sổ**: người thu tiền xếp hàng sau nhau.
+2. **Chỗ chậm nhất là phép tính "đã trả bao nhiêu" (`CenterLedger.PaidFor`).** Với mỗi khoản thu, nó duyệt lại **toàn bộ** biên lai của trung tâm. Màn tổng quan và danh sách khoản thu tính việc này cho mọi khoản thu, nên số phép tính bằng *số khoản thu × số biên lai*: khoảng 50 triệu với trung tâm 1 năm, **480 triệu** với trung tâm 3 năm. Vì vậy dữ liệu tăng 3 lần mà màn hình chậm hơn 10–13 lần.
+3. **Đọc cả trung tâm vào bộ nhớ tốn ~2,4 s** (3 năm), dù Postgres chỉ mất ~140 ms. Phần còn lại là Entity Framework dựng và *theo dõi thay đổi* hàng chục nghìn đối tượng, kể cả trên màn hình chỉ đọc.
+4. **Lập khoản thu trong bộ nhớ (`Sync`) tốn thêm ~4 s** (3 năm), và chạy ở **mọi** lần mở màn hình, dù thường không có gì mới để lập.
+5. **Ghi tiền giữ khoá sổ ~8 s**, vì nó đọc cả trung tâm và lập khoản thu trước khi ghi. 4 người thu tiền cùng lúc thì người cuối chờ ~30 s. Phần tự ghi tiền từ ngân hàng dùng cùng khoá này nên cũng xếp hàng chung.
+6. **Ước tính trong kế hoạch quá lạc quan.** Kế hoạch đoán "vài trăm mili-giây tới vài giây"; thực tế với trung tâm 1 năm đã 12–14 s cho màn hình chính.
+
+## Đề xuất (R5, làm ngay sau R1)
+
+Theo thứ tự lợi nhiều, rủi ro ít trước. Mỗi bước đo lại bằng bài đo này.
+
+| # | Việc | Dự kiến |
+|---|---|---|
+| 1 | Tính "đã trả" của **mọi** khoản thu **một lần** (một bảng tra theo mã khoản thu) thay vì duyệt lại mọi biên lai cho từng khoản. Không đổi kết quả, chỉ đổi cách tính | Tổng quan và danh sách khoản thu từ hàng chục–hàng trăm giây xuống còn bằng "đọc + lập khoản thu" (~6 s với 3 năm) |
+| 2 | Màn hình chỉ đọc thì đọc **không theo dõi thay đổi** (`AsNoTracking`), chỉ đọc các cột cần | Đọc cả trung tâm từ ~2,4 s xuống gần mức của Postgres |
+| 3 | Đưa việc lập khoản thu cho kỳ mới ra **chương trình chạy nền** (việc định kỳ trong `ops.scheduled_jobs`, PR 7). Màn hình không phải chạy `Sync` nữa | Bỏ ~4 s mỗi lần mở màn hình |
+| 4 | Khi ghi tiền, chỉ đọc khoản **còn nợ** và biên lai **còn dư** của **một học sinh**, không đọc cả trung tâm | Thời gian giữ khoá sổ từ ~8 s xuống vài chục mili-giây; hết cảnh xếp hàng |
+| 5 | Lưu sẵn tổng "đã trả" trên khoản thu, cập nhật cùng lúc khi ghi tiền; đối soát đêm kiểm tra lại | Màn hình chỉ đọc đúng trang đang xem (H1 bước 4) |
+
+Bước 1 và 2 nhỏ, không đổi dữ liệu, có thể làm trong một PR. Bước 3–5 đổi cách lập khoản thu và ghi tiền nên cần test kỹ hơn, mỗi bước một PR.
+
+## Thống kê truy vấn chậm (H2)
+
+`compose.yaml` bật thư viện `pg_stat_statements` cho Postgres, và DbMigrator tự tạo extension khi thư viện đã bật. Xem các câu lệnh tốn thời gian nhất:
+
+```sql
+SELECT calls, round(total_exec_time) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms,
+       rows / greatest(calls, 1) AS rows_per_call, left(query, 120) AS query
+FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20;
+
+SELECT pg_stat_statements_reset();   -- bắt đầu đếm lại
+```
+
+- **Docker (máy lập trình và máy chủ):** đã bật sẵn. Database tạo trước khi có thay đổi này cũng dùng được, vì thư viện được bật bằng tham số khởi động, không phải lúc tạo database; chỉ cần `docker compose up -d` lại để Postgres khởi động với tham số mới, rồi chạy DbMigrator.
+- **PostgreSQL cài trên Windows:** mở `postgresql.conf`, đặt `shared_preload_libraries = 'pg_stat_statements'`, khởi động lại dịch vụ PostgreSQL, rồi chạy một lần bằng tài khoản `postgres`: `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` trong database `tutor_management`. Không bật cũng không sao: DbMigrator chỉ ghi một dòng thông báo rồi chạy tiếp.
