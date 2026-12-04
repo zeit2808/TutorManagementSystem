@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TutorManagement.Application.Abstractions.Messaging;
+using TutorManagement.Modules.Organizations.Application.CenterApplications;
 using TutorManagement.Modules.Organizations.Application.Centers;
 using TutorManagement.Modules.Organizations.Application.Centers.Abstractions;
 using TutorManagement.Modules.Organizations.Application.Centers.ApproveCenter;
@@ -17,6 +19,7 @@ using TutorManagement.Modules.Organizations.Application.Codes;
 using TutorManagement.Modules.Organizations.Application.Rooms;
 using TutorManagement.Modules.Organizations.Application.Rooms.Abstractions;
 using TutorManagement.Modules.Organizations.Contracts.Centers;
+using TutorManagement.Modules.Organizations.Infrastructure.CenterApplications;
 using TutorManagement.Modules.Organizations.Infrastructure.Persistence;
 using TutorManagement.Modules.Organizations.Infrastructure.Persistence.Codes;
 using TutorManagement.Modules.Organizations.Infrastructure.Persistence.Repositories;
@@ -41,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IOrganizationCodeGenerator, OrganizationCodeGenerator>();
         services.AddScoped<IRoomArchiveGuard, RoomArchiveGuard>();
         services.AddScoped<IOrganizationCenterReader, OrganizationCenterReader>();
+        services.AddScoped<ICenterApplicationStore, CenterApplicationStore>();
         services.AddScoped<IOrganizationUnitOfWork>(provider =>
             provider.GetRequiredService<OrganizationDbContext>());
         services.AddScoped<ICommandHandler<CreateRoomCommand, RoomDto>, CreateRoomCommandHandler>();
@@ -62,6 +66,25 @@ public static class DependencyInjection
             IQueryHandler<ListCentersQuery, List<CenterDto>>,
             ListCentersQueryHandler>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// The center application flow (API only: it needs the accounts module and the bot check).
+    /// <paramref name="allowWithoutKey"/> is for Development and Testing only: elsewhere a missing Turnstile key
+    /// refuses every application.
+    /// </summary>
+    public static IServiceCollection AddCenterApplications(this IServiceCollection services,
+        string? turnstileSecretKey, bool allowWithoutKey)
+    {
+        services.AddSingleton<ICenterApplicationLinks, CenterApplicationLinks>();
+        services.AddScoped<CenterApplicationWorkflow>();
+        services.AddSingleton<IHumanVerifier>(provider => new TurnstileVerifier(
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            {
+                Timeout = TimeSpan.FromSeconds(10)
+            },
+            turnstileSecretKey, allowWithoutKey, provider.GetRequiredService<ILogger<TurnstileVerifier>>()));
         return services;
     }
 }

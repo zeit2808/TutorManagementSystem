@@ -120,6 +120,10 @@ echo '<token>' | docker login ghcr.io -u <tên-tài-khoản-github> --password-s
 
 Frontend: trước khi build lần đầu, đặt biến repo `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Actions → **Variables**) bằng đúng giá trị `GOOGLE_CLIENT_ID` trong `.env.prod`. Giá trị này được biên dịch vào image, nên đổi nó phải build lại image web.
 
+Form "xin dùng hệ thống" cho chủ trung tâm cần **Cloudflare Turnstile** (ô chống bot miễn phí). Vào dash.cloudflare.com → Turnstile → Add widget cho tên miền, lấy hai khoá:
+- **Secret key** đặt vào `TURNSTILE_SECRET_KEY` trong `.env.prod`. Để trống thì API từ chối mọi đơn.
+- **Site key** đặt vào biến repo frontend `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (cùng chỗ với `NEXT_PUBLIC_GOOGLE_CLIENT_ID`), rồi build lại image web.
+
 ## Bước 7. Chạy
 
 ```bash

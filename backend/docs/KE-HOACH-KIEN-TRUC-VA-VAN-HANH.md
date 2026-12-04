@@ -163,6 +163,38 @@ Người ngoài điền form trên website (có chống bot)
 | Khi duyệt | Ghi lại ai duyệt, lúc nào, lý do. Chặn đơn trùng mã số thuế hoặc email với trung tâm đã có |
 | Ảnh giấy phép | Cần chỗ lưu file như **MinIO** (kho lưu file tự cài, dùng khi lập trình) hoặc Cloudflare R2 / Amazon S3 (kho lưu file trên đám mây, dùng khi chạy thật). Giới hạn loại file và dung lượng. Nếu cho người ngoài tải file lên thì nên quét virus bằng **ClamAV** (phần mềm diệt virus miễn phí) |
 
+### Đã làm: phương án A (05/12/2026)
+
+Đã chốt: chỉ hỏi thông tin để liên lạc, **không** nhận giấy tờ trên form. Nhân viên tự gọi điện kiểm tra giấy tờ, rồi nhập thông tin pháp lý khi duyệt. Chỉ quản trị viên nền tảng duyệt hoặc từ chối (ghi lý do). Không có trạng thái "Cần bổ sung thông tin" hay "Spam" (spam thì từ chối kèm lý do).
+
+```
+Form công khai (Turnstile) ──▶ Chờ xác nhận email ── bấm link ──▶ Chờ duyệt ──▶ Đã duyệt: tạo trung tâm (đã duyệt) + email mời chủ trung tâm
+                                       │                                └──▶ Từ chối (ghi lý do)
+                                       └── quá 7 ngày ──▶ Hết hạn
+```
+
+- **Form**: tên trung tâm, tỉnh/thành, người liên hệ, email, số điện thoại, quy mô (dưới 30 / 30–100 / 100–300 / trên 300 học sinh), nhu cầu (không bắt buộc).
+- **Bảng** `organization.center_applications`, tách khỏi `centers`. Mỗi email chỉ có **một đơn đang mở** (chỉ mục duy nhất có điều kiện). Chỉ lưu mã băm của link xác nhận và link xem trạng thái.
+- **Chống spam**:
+  - Cloudflare Turnstile. Thiếu khoá bí mật thì: Development/Testing cho qua, còn lại từ chối hết.
+  - Giới hạn 5 lần gửi mỗi giờ cho mỗi IP.
+  - Mỗi đơn gửi tối đa 5 email, cách nhau ít nhất 2 phút.
+  - API luôn trả 202 giống nhau, để form không lộ email nào đã gửi đơn.
+- **Gửi lại form bằng cùng email**:
+  - Nếu đơn chưa xác nhận: lưu câu trả lời mới và gửi link mới.
+  - Nếu đơn đang chờ duyệt: gửi email báo "đã có đơn" kèm link xem trạng thái mới.
+  - Nếu đơn đã hết hạn: tạo đơn mới.
+- **Email**:
+  - Người gửi nhận: link xác nhận, "đã nhận đơn" (kèm link xem trạng thái riêng), "đã duyệt", "chưa được chấp nhận" kèm lý do.
+  - Quản trị viên nhận email khi đơn đã xác nhận.
+  - Các email này được xếp vào hàng đợi cùng giao dịch với đơn.
+- **Duyệt** (`POST /platform/center-applications/{id}/approve`):
+  - Quản trị viên nhập tên pháp lý, mã số thuế, địa chỉ (và số đăng ký kinh doanh nếu có).
+  - Hệ thống tạo trung tâm ở trạng thái **Đã duyệt**, ghi ai duyệt và lúc nào, rồi gửi lời mời chủ trung tâm qua luồng mời có sẵn (hạn 48 giờ).
+  - Bị chặn khi: trùng mã số thuế, email là tài khoản học sinh, hoặc email đã làm chủ một trung tâm.
+  - Nếu lời mời không gửi được, trung tâm vẫn được tạo và kết quả trả về ghi rõ lý do, để mời lại từ trang trung tâm.
+- **Test**: `RealPostgresCenterApplicationTests` chạy trọn luồng gửi → xác nhận → duyệt / từ chối → hết hạn.
+
 **Phương án B (cho dùng ngay):** tạo trung tâm ngay ở trạng thái **Dùng thử** (giới hạn số học sinh, chưa bật tự ghi tiền), quản trị viên duyệt sau để thành chính thức. Người dùng đỡ phải chờ, nhưng phải làm thêm trạng thái Dùng thử, giới hạn theo gói, và dọn các trung tâm rác. Nếu chưa có gói dịch vụ trả phí thì nên làm phương án A trước.
 
 ---

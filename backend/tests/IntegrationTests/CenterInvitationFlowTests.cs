@@ -185,6 +185,9 @@ public sealed class CenterInvitationFlowTests
     {
         public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult(isActive && userId == AdminId);
+
+        public Task<IReadOnlyList<string>> ListActiveEmailsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
     }
 
     private sealed class CenterReader(bool isApproved) : IOrganizationCenterReader

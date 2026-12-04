@@ -97,6 +97,7 @@ public static class DependencyInjection
             TutorManagement.Modules.IdentityAccess.Application.Authentication.Reauthentication.PasswordReauthenticator>();
         services.AddScoped<CenterMemberWorkflow>();
         services.AddScoped<PlatformInvitationWorkflow>();
+        services.AddScoped<TutorManagement.Modules.IdentityAccess.Contracts.Members.ICenterOwnerOnboarding, CenterOwnerOnboarding>();
         services.AddScoped<IQueryHandler<GetCurrentUserQuery, CurrentUserDto>, GetCurrentUserQueryHandler>();
         services.AddScoped<
             IQueryHandler<GetCenterContextQuery, CenterContextDto>,

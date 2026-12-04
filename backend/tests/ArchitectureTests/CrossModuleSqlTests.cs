@@ -22,6 +22,8 @@ public sealed partial class CrossModuleSqlTests
     /// <summary>File (relative to src/, forward slashes) → the other modules' tables its SQL touches.</summary>
     private static readonly Dictionary<string, string[]> Registered = new Dictionary<string, string[]>
     {
+        ["Modules/Organizations/TutorManagement.Modules.Organizations.Infrastructure/Persistence/Repositories/CenterApplicationStore.cs"] =
+            ["iam.email_outbox_messages"],
         ["Modules/Organizations/TutorManagement.Modules.Organizations.Infrastructure/Persistence/Repositories/RoomArchiveGuard.cs"] =
             ["academics.teaching_sessions"],
         ["Modules/Academics/TutorManagement.Modules.Academics.Infrastructure/Persistence/Repositories/ClassRegistrationStore.cs"] =
