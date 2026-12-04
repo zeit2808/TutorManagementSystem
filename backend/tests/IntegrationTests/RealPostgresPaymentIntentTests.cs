@@ -142,8 +142,8 @@ public sealed class RealPostgresPaymentIntentTests
             var stranger = Student.CreateForUser(center.Id, strangerUser.Id, "HS-000002", "Lê Bình", past);
             // Every Thursday from 15/01: on 20/03 cycles 15/01, 15/02 and 15/03 are billed at 800.000đ each.
             var sessions = Enumerable.Range(0, 12)
-                .Select(week => TeachingSession.Create(center.Id, math.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7 * week),
-                    Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+                .Select(week => TeachingSession.Create(center.Id, math.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7.0 * week),
+                    Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
             await using (var db = new AcademicsDbContext(options))
             {
                 db.Subjects.Add(subject);

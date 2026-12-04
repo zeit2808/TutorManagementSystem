@@ -117,9 +117,9 @@ public sealed class RealPostgresPayrollTests
             var binh = Student.Create(family.Id, "HS-000002", "Lê Bình", past);
             // T9A 15/01 … 02/04 → cycles 15/01–14/02, 15/02–14/03, 15/03–14/04. T9B 03/03 … 07/04 → cycle 03/03–02/04.
             var t9aSessions = Enumerable.Range(0, 12).Select(week => TeachingSession.Create(family.Id, t9a.Id, ba.Id, room.Id,
-                Local(1, 15).AddDays(7 * week), Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+                Local(1, 15).AddDays(7.0 * week), Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
             var t9bSessions = Enumerable.Range(0, 6).Select(week => TeachingSession.Create(family.Id, t9b.Id, me.Id, room.Id,
-                Local(3, 3, 17).AddDays(7 * week), Local(3, 3, 17).AddDays(7 * week).AddMinutes(60), past)).ToArray();
+                Local(3, 3, 17).AddDays(7.0 * week), Local(3, 3, 17).AddDays(7.0 * week).AddMinutes(60), past)).ToArray();
             await using (var db = new AcademicsDbContext(options))
             {
                 db.Subjects.Add(subject);
@@ -301,7 +301,7 @@ public sealed class RealPostgresPayrollTests
             var subjectB = Subject.Create(hired.Id, "MATH", $"Toán B {marker}", null, dad.Id, past);
             var c1 = TeachingClass.Create(hired.Id, subjectB.Id, "C1", "Lớp 1", 20, dad.Id, past);
             var c1Sessions = Enumerable.Range(0, 4).Select(week => TeachingSession.Create(hired.Id, c1.Id, x.Id, roomB.Id,
-                Local(3, 2, 8).AddDays(7 * week), Local(3, 2, 8).AddDays(7 * week).AddMinutes(60), past)).ToArray();
+                Local(3, 2, 8).AddDays(7.0 * week), Local(3, 2, 8).AddDays(7.0 * week).AddMinutes(60), past)).ToArray();
             await using (var db = new AcademicsDbContext(options))
             {
                 db.Subjects.Add(subjectB);

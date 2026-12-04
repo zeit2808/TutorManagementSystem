@@ -42,6 +42,9 @@ public interface ITuitionAcademicsReader
 
     Task<IReadOnlyList<TuitionStudentRow>> ListStudentsAsync(Guid centerId, CancellationToken token);
 
+    Task<IReadOnlyList<TuitionEnrollmentRow>> ListEnrollmentsOfStudentsAsync(Guid centerId,
+        IReadOnlyCollection<Guid> studentIds, CancellationToken token);
+
     /// <summary>The student profiles a login is linked to, in every center.</summary>
     Task<IReadOnlyList<TuitionStudentLink>> ListProfilesOfUserAsync(Guid userId, CancellationToken token);
 
@@ -63,6 +66,12 @@ public interface ITuitionStore
     Task<ITuitionGuard> BeginCenterGuardAsync(Guid centerId, CancellationToken token);
 
     /// <summary>
+    /// One writer per student at a time, side by side with other students' writers; waits for (and holds off)
+    /// <see cref="BeginCenterGuardAsync"/>. For work that only touches one student's rows (R5 step 4).
+    /// </summary>
+    Task<ITuitionGuard> BeginStudentGuardAsync(Guid centerId, Guid studentId, CancellationToken token);
+
+    /// <summary>
     /// A read-only, consistent view of the center for screens: no lock, so readers never queue behind each other
     /// or behind a writer. Rows read inside it are not tracked (nothing read there can be saved), which makes
     /// loading a large center several times cheaper. Disposing it without committing is the normal way to end it.
@@ -77,6 +86,15 @@ public interface ITuitionStore
     Task<IReadOnlyList<TuitionDiscount>> ListDiscountsAsync(Guid centerId, CancellationToken token);
     /// <summary>Tracked, with allocations: every receipt of the center.</summary>
     Task<IReadOnlyList<Receipt>> ListReceiptsAsync(Guid centerId, CancellationToken token);
+    /// <summary>Tracked: the charges of these profiles or of these enrollments.</summary>
+    Task<IReadOnlyList<TuitionCharge>> ListChargesOfStudentsAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
+        IReadOnlyCollection<Guid> enrollmentIds, CancellationToken token);
+    /// <summary>Tracked: the discounts of these profiles.</summary>
+    Task<IReadOnlyList<TuitionDiscount>> ListDiscountsOfStudentsAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
+        CancellationToken token);
+    /// <summary>Tracked, with allocations: the receipts of these profiles.</summary>
+    Task<IReadOnlyList<Receipt>> ListReceiptsOfStudentsAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
+        CancellationToken token);
     Task<FinanceSettings?> FindSettingsAsync(Guid centerId, CancellationToken token);
     Task<int> NextReceiptNumberAsync(Guid centerId, CancellationToken token);
     Task<IReadOnlyList<Guid>> ListCentersWithFeesAsync(CancellationToken token);

@@ -130,15 +130,15 @@ public sealed class RealPostgresTuitionTests
             var em = Student.Create(center.Id, "HS-000005", "Đào Em", past);
             // T9A: every Thursday 18:00 from 15/01 → cycles 15/01–14/02 (5 sessions), 15/02–14/03 (4), 15/03–14/04.
             var t9aSessions = Enumerable.Range(0, 12)
-                .Select(week => TeachingSession.Create(center.Id, t9a.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7 * week),
-                    Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+                .Select(week => TeachingSession.Create(center.Id, t9a.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7.0 * week),
+                    Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
             // One extra session on Sunday 01/03 the center cancels (H18: shown, not deducted).
             var cancelled = TeachingSession.Create(center.Id, t9a.Id, teacher.Id, room.Id, Local(3, 1), Local(3, 1).AddMinutes(90), past);
             cancelled.Cancel(past, "Giáo viên ốm", owner.Id);
             // T2 starts 20/02 on Fridays: its fee is first set on 20/03, so only the cycle running then is billed.
             var t2Sessions = Enumerable.Range(0, 8)
-                .Select(week => TeachingSession.Create(center.Id, t2.Id, teacher.Id, room.Id, Local(2, 20, 8).AddDays(7 * week),
-                    Local(2, 20, 8).AddDays(7 * week).AddMinutes(60), past)).ToArray();
+                .Select(week => TeachingSession.Create(center.Id, t2.Id, teacher.Id, room.Id, Local(2, 20, 8).AddDays(7.0 * week),
+                    Local(2, 20, 8).AddDays(7.0 * week).AddMinutes(60), past)).ToArray();
             var enrollAn = Enrollment.Create(center.Id, t9a.Id, an.Id, past);
             var enrollBinh = Enrollment.Create(center.Id, t9a.Id, binh.Id, Local(2, 1, 9));       // joins before 05/02: 2 of 5
             var enrollChi = Enrollment.Create(center.Id, t9a.Id, chi.Id, past);

@@ -67,6 +67,16 @@ public sealed class TuitionAcademicsReader(FinanceDbContext db) : ITuitionAcadem
             .ToListAsync(token))
         .Select(x => new TuitionEnrollmentRow(x.Id, x.ClassId, x.StudentId, x.EnrolledAtUtc, x.WithdrawnAtUtc)).ToArray();
 
+    public async Task<IReadOnlyList<TuitionEnrollmentRow>> ListEnrollmentsOfStudentsAsync(Guid centerId,
+        IReadOnlyCollection<Guid> studentIds, CancellationToken token) =>
+        (await db.Database.SqlQueryRaw<EnrollmentRow>("""
+            SELECT id AS "Id", class_id AS "ClassId", student_id AS "StudentId", enrolled_at_utc AS "EnrolledAtUtc",
+                   withdrawn_at_utc AS "WithdrawnAtUtc"
+            FROM academics.enrollments WHERE center_id = @center AND student_id = ANY(@students)
+            """, new NpgsqlParameter("center", centerId), new NpgsqlParameter("students", studentIds.ToArray()))
+            .ToListAsync(token))
+        .Select(x => new TuitionEnrollmentRow(x.Id, x.ClassId, x.StudentId, x.EnrolledAtUtc, x.WithdrawnAtUtc)).ToArray();
+
     public async Task<IReadOnlyList<TuitionStudentRow>> ListStudentsAsync(Guid centerId, CancellationToken token) =>
         (await db.Database.SqlQueryRaw<StudentRow>("""
             SELECT id AS "Id", code AS "Code", full_name AS "FullName", user_id AS "UserId",

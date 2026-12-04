@@ -59,6 +59,20 @@ public sealed class CenterLedger
     /// </summary>
     public bool Changed { get; private set; }
 
+    /// <summary>
+    /// Set for a ledger loaded by <see cref="LoadStudentAsync"/>: it holds only this student's rows (and those of the
+    /// profiles merged into them), so it can take money for them but must never be shown as the whole center.
+    /// </summary>
+    public Guid? ScopeStudentId { get; private set; }
+
+    /// <summary>
+    /// A sync of a one-student ledger wanted to change rows other students share (a class's first billing anchor)
+    /// or to move rows between profiles after a merge: redo the work under the center guard instead.
+    /// </summary>
+    public bool LeftScope => ScopeStudentId.HasValue && (_newAnchors.Count > 0 || _moved);
+
+    private bool _moved;
+
     public static async Task<CenterLedger> LoadAsync(Guid centerId, ITuitionStore store, ITuitionAcademicsReader reader,
         CancellationToken token)
     {
@@ -77,15 +91,47 @@ public sealed class CenterLedger
             await store.FindSettingsAsync(centerId, token) ?? FinanceSettings.Default(centerId));
     }
 
+    /// <summary>
+    /// R5 step 4: what a payment for one student needs, without the rest of the center. Classes, fees, anchors and the
+    /// student list are small and loaded whole (so <see cref="Resolve"/> works); enrollments, sessions, charges,
+    /// discounts and receipts only for <paramref name="studentId"/> and the profiles merged into them. Missed sessions
+    /// and absences are left out (they only feed screens). Load it inside the student guard of the same student.
+    /// Null if <paramref name="studentId"/> is no longer the profile its rows belong to (merged meanwhile).
+    /// </summary>
+    public static async Task<CenterLedger?> LoadStudentAsync(Guid centerId, Guid studentId, ITuitionStore store,
+        ITuitionAcademicsReader reader, CancellationToken token)
+    {
+        var students = await reader.ListStudentsAsync(centerId, token);
+        var byId = students.ToDictionary(x => x.Id);
+        if (Resolve(byId, studentId) != studentId) return null;
+        var profiles = students.Where(x => Resolve(byId, x.Id) == studentId).Select(x => x.Id).Append(studentId)
+            .Distinct().ToArray();
+        var classes = await reader.ListClassesAsync(centerId, token);
+        var enrollments = await reader.ListEnrollmentsOfStudentsAsync(centerId, profiles, token);
+        var classIds = enrollments.Select(x => x.ClassId).Distinct().ToArray();
+        var sessions = classIds.Length == 0 ? [] : await reader.ListSessionsAsync(centerId, classIds, token);
+        var ledger = new CenterLedger(centerId, classes, [.. await store.ListFeesAsync(centerId, token)],
+            await store.ListAnchorsAsync(centerId, token), sessions, enrollments, students, [], [],
+            [.. await store.ListChargesOfStudentsAsync(centerId, profiles, enrollments.Select(x => x.Id).ToArray(), token)],
+            [.. await store.ListDiscountsOfStudentsAsync(centerId, profiles, token)],
+            [.. await store.ListReceiptsOfStudentsAsync(centerId, profiles, token)],
+            await store.FindSettingsAsync(centerId, token) ?? FinanceSettings.Default(centerId));
+        ledger.ScopeStudentId = studentId;
+        return ledger;
+    }
+
     public TuitionStudentRow? FindStudent(Guid studentId) => _students.GetValueOrDefault(studentId);
 
     public IEnumerable<TuitionStudentRow> Students => _students.Values;
 
     /// <summary>The profile that a merged profile now lives in (M3), or the profile itself.</summary>
-    public Guid Resolve(Guid studentId)
+    public Guid Resolve(Guid studentId) => Resolve(_students, studentId);
+
+    /// <summary>The same, over a student list loaded outside a ledger.</summary>
+    public static Guid Resolve(IReadOnlyDictionary<Guid, TuitionStudentRow> students, Guid studentId)
     {
         var current = studentId;
-        for (var hop = 0; hop < 10 && _students.TryGetValue(current, out var row) && row.MergedIntoStudentId is { } next; hop++)
+        for (var hop = 0; hop < 10 && students.TryGetValue(current, out var row) && row.MergedIntoStudentId is { } next; hop++)
             current = next;
         return current;
     }
@@ -138,12 +184,8 @@ public sealed class CenterLedger
         {
             if (_paid is not null && _paidReceiptCount == Receipts.Count) return _paid;
             var paid = new Dictionary<Guid, long>();
-            foreach (var receipt in Receipts)
-            {
-                if (receipt.IsVoided) continue;
-                foreach (var line in receipt.Allocations)
-                    paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) + line.Amount;
-            }
+            foreach (var line in Receipts.Where(x => !x.IsVoided).SelectMany(x => x.Allocations))
+                paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) + line.Amount;
             _paidReceiptCount = Receipts.Count;
             return _paid = paid;
         }
@@ -245,7 +287,10 @@ public sealed class CenterLedger
         // Charges per enrollment, looked up for every (enrollment, cycle): scanning all charges each time cost
         // enrollments × cycles × charges (R5 step 1).
         var byEnrollment = Charges.GroupBy(x => x.EnrollmentId).ToDictionary(x => x.Key, x => x.ToList());
-        foreach (var classId in Fees.Select(x => x.ClassId).Distinct())
+        // A one-student ledger leaves classes the student is not in to the center-wide sync.
+        var classIds = Fees.Select(x => x.ClassId).Distinct()
+            .Where(classId => !ScopeStudentId.HasValue || Enrollments.Any(x => x.ClassId == classId));
+        foreach (var classId in classIds)
         {
             var sessions = SessionsOf(classId).ToArray();
             if (!Anchors.TryGetValue(classId, out var anchor))
@@ -264,17 +309,17 @@ public sealed class CenterLedger
         {
             var enrollment = _enrollmentsById.GetValueOrDefault(charge.EnrollmentId);
             var owner = Resolve(enrollment?.StudentId ?? charge.StudentId);
-            if (owner != charge.StudentId) { charge.MoveToStudent(owner); touched.Add(owner); Changed = true; }
+            if (owner != charge.StudentId) { charge.MoveToStudent(owner); touched.Add(owner); Changed = _moved = true; }
         }
         foreach (var receipt in Receipts)
         {
             var owner = Resolve(receipt.StudentId);
-            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner); touched.Add(owner); Changed = true; }
+            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner); touched.Add(owner); Changed = _moved = true; }
         }
         foreach (var discount in Discounts)
         {
             var owner = Resolve(discount.StudentId);
-            if (owner != discount.StudentId) { discount.MoveToStudent(owner); Changed = true; }
+            if (owner != discount.StudentId) { discount.MoveToStudent(owner); Changed = _moved = true; }
         }
         foreach (var studentId in touched.Concat(Receipts.Where(x => x.Unallocated > 0).Select(x => x.StudentId)).Distinct())
             SpreadCredit(studentId, now);

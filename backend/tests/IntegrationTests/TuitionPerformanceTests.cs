@@ -148,7 +148,7 @@ public sealed class TuitionPerformanceTests(ITestOutputHelper output)
 
         // Writes: the whole call runs inside the center guard, so its duration is how long others wait.
         var payer = 0;
-        await Row("Record a payment (guard held)", async () =>
+        await Row("Record a payment (whole call)", async () =>
         {
             await using var db = new FinanceDbContext(financeOptions);
             var who = seeded.StudentIds[1 + payer++ % (seeded.StudentIds.Length - 1)];
