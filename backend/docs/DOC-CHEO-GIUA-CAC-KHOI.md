@@ -28,10 +28,11 @@ Nguyên tắc: khối này lấy dữ liệu của khối khác qua `Contracts` 
 | Academics `CourseDirectoryStore.cs` | `organization.centers` | đọc | `RealPostgresStudentAccessTests`, `RealPostgresSessionLifecycleTests` |
 | Academics `StudentLinkStore.cs` | `organization.centers` | đọc | `RealPostgresStudentAccessTests` |
 | Academics `ScheduleChangeStores.cs` | `iam.users` (đọc email), `iam.email_outbox_messages` (**ghi** email báo đổi lịch) | đọc + ghi | `RealPostgresClassRegistrationTests`, `RealPostgresPersonalScheduleTests` |
+| Organizations `CenterApplicationStore.cs` | `iam.email_outbox_messages` (**ghi** email của đơn xin dùng) | ghi | `RealPostgresCenterApplicationTests` |
 | Organizations `RoomArchiveGuard.cs` | `academics.teaching_sessions` (phòng còn buổi học sắp tới) | đọc | Hợp đồng đọc chéo |
 
 Ghi chú:
-- **Hai chỗ ghi thẳng vào hàng đợi email của IdentityAccess** (`iam.email_outbox_messages`) là ràng buộc chặt nhất. Đổi cấu trúc bảng này thì phải sửa cả Finance và Academics. Hướng tốt hơn về sau: IdentityAccess đưa ra một hàm "xếp email vào hàng đợi" trong `Contracts`, và hai khối kia gọi hàm đó.
+- **Ba chỗ ghi thẳng vào hàng đợi email của IdentityAccess** (`iam.email_outbox_messages`) là ràng buộc chặt nhất. Đổi cấu trúc bảng này thì phải sửa cả Finance, Academics và Organizations. Hướng tốt hơn về sau: IdentityAccess đưa ra một hàm "xếp email vào hàng đợi" trong `Contracts`, và các khối kia gọi hàm đó.
 - Các file `*Store` vừa đọc vừa ghi, nên không gọi thử tự động được. Cột của chúng được kiểm qua các test luồng chạy trên Postgres thật ghi ở cột cuối.
 
 ## Test canh giữ

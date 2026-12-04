@@ -256,7 +256,8 @@ Worker bắt buộc khi test resend/verify email. Để gửi email thật qua S
 | `GET` | `/health/ready` | Không | API và PostgreSQL sẵn sàng |
 | `POST` | `/api/v1/auth/verify-email` | Không | Xác minh email bằng token một lần |
 | `POST` | `/api/v1/auth/resend-verification-email` | Không | Gửi lại email, luôn trả `204` |
-| `POST` | `/api/v1/auth/login` | Không | Trả access token và đặt refresh cookie |
+| `POST` | `/api/v1/auth/login` | Không | Trả access token và đặt refresh cookie. Ô `username` nhận tên đăng nhập **hoặc email** |
+| `POST` | `/api/v1/auth/password/set` | Bearer access token | Tài khoản chỉ có Google đặt mật khẩu dự phòng (kèm tên đăng nhập nếu muốn). Cần `idToken` Google mới lấy trong 10 phút của đúng tài khoản Google đã gắn |
 | `POST` | `/api/v1/auth/refresh-token` | HttpOnly cookie | Rotate refresh token và trả access token mới |
 | `POST` | `/api/v1/auth/logout` | HttpOnly cookie, có thể không có | Revoke session hiện tại |
 | `POST` | `/api/v1/auth/logout-all` | Bearer access token | Revoke tất cả session của user |
@@ -607,6 +608,33 @@ Kết quả cuối phải là `406 Not Acceptable`. Nếu client không cần XM
 ```http
 Accept: application/json
 ```
+
+## 15b. Test đơn xin dùng hệ thống (chủ trung tâm mới)
+
+Ở môi trường Development, nếu không đặt `Turnstile:SecretKey` thì bỏ qua bước kiểm tra chống bot. Nếu không đặt `Frontend:BaseUrl`, email chỉ ghi mã (`Mã: …`) thay cho link.
+
+1. `POST /api/v1/center-applications` (không cần đăng nhập):
+   ```json
+   { "centerName": "Trung tâm Ánh Sao", "province": "TP. Hồ Chí Minh", "contactName": "Nguyễn Văn A",
+     "email": "chu.trung.tam@example.com", "phone": "0987654321", "scale": "From30To100",
+     "note": "Cần quản lý học phí", "captchaToken": "test" }
+   ```
+   Kết quả: **202**. Mailpit (http://localhost:8025) có email "Xác nhận email…".
+2. `POST /api/v1/center-applications/confirm` với `{ "token": "mã trong email" }`.
+   - Kết quả: 200, `status = Submitted`, kèm `statusToken`.
+   - Người gửi nhận email "Đã nhận đơn…". Quản trị viên nhận email "Đơn xin dùng mới…".
+3. `POST /api/v1/center-applications/status` với `{ "token": "statusToken" }` để xem trạng thái như người gửi.
+4. Đăng nhập PlatformAdmin, gọi `GET /api/v1/platform/center-applications?status=Submitted`.
+5. Duyệt: `POST /api/v1/platform/center-applications/{id}/approve`
+   ```json
+   { "legalName": "Công ty TNHH Giáo dục Ánh Sao", "taxCode": "0312345678", "address": "123 Nguyễn Trãi, Quận 1, TP.HCM" }
+   ```
+   - Kết quả: 200, `invitationSent = true`.
+   - `organization.centers` có trung tâm mới với `status = Approved`.
+   - Người gửi nhận email "đã được duyệt" và email mời chủ trung tâm.
+6. Từ chối một đơn khác: `POST /api/v1/platform/center-applications/{id}/reject` với `{ "reason": "…" }`. Trang trạng thái hiện lý do.
+
+Duyệt hay từ chối một đơn không ở trạng thái `Submitted` trả **409**. Email không làm chủ trung tâm được (tài khoản học sinh, hoặc đã làm chủ một trung tâm) trả **422**.
 
 ## 16. Kiểm tra database bằng pgAdmin
 

@@ -30,8 +30,13 @@ public sealed class LoginCommandHandler(
             stageStarted = Stopwatch.GetTimestamp();
             Activity.Current?.SetTag($"login.stage.{stage}_ms", Math.Round(elapsed, 2));
         }
-        var normalizedUsername = command.Username.Trim().ToUpperInvariant();
-        var found = await userRepository.FindByNormalizedUsernameAsync(normalizedUsername, cancellationToken);
+        // The sign-in name is a username or the account's email (a Google account with a backup password has no
+        // username). Usernames never contain '@', but older ones might: fall back to the username lookup.
+        var normalized = command.Username.Trim().ToUpperInvariant();
+        var found = normalized.Contains('@', StringComparison.Ordinal)
+            ? await userRepository.FindByNormalizedEmailAsync(normalized, cancellationToken) ??
+              await userRepository.FindByNormalizedUsernameAsync(normalized, cancellationToken)
+            : await userRepository.FindByNormalizedUsernameAsync(normalized, cancellationToken);
         MarkStage("lookup");
 
         if (found is null)

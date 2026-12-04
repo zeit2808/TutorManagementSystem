@@ -26,6 +26,16 @@ public static class IdentityErrors
     public static readonly Error InvalidCurrentPassword = new(
         "invalid_current_password", "The current password is incorrect.", "currentPassword");
 
+    public static readonly Error PasswordAlreadySet = new(
+        "password_already_set", "This account already has a password. Use change password instead.");
+
+    public static readonly Error GoogleReauthenticationRequired = new(
+        "google_reauthentication_required",
+        "Sign in with the Google account linked to this account again, then retry within 10 minutes.", "idToken");
+
+    public static readonly Error InvalidUsername = new(
+        "invalid_username", "Username must be 3–50 letters, digits, dot, underscore or hyphen.", "username");
+
     public static readonly Error PasswordUnchanged = new(
         "password_unchanged", "The new password must differ from the current password.", "newPassword");
 

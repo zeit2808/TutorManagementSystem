@@ -9,7 +9,8 @@ public sealed class RequestCenterChangeRequestValidator : AbstractValidator<Requ
     {
         RuleFor(request => request.LegalName).NotEmpty().MaximumLength(200);
         RuleFor(request => request.DisplayName).NotEmpty().MaximumLength(150);
-        RuleFor(request => request.TaxCode).NotEmpty().Matches(@"^\d{10}(?:-\d{3})?$");
+        RuleFor(request => request.TaxCode).NotEmpty().Matches(TaxCodeRule.Pattern)
+            .WithMessage(TaxCodeRule.Message);
         RuleFor(request => request.BusinessRegistrationNumber).MaximumLength(50);
         RuleFor(request => request.RegisteredAddress).NotEmpty().MaximumLength(500);
         RuleFor(request => request.ContactEmail).NotEmpty().EmailAddress().MaximumLength(254);

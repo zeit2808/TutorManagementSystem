@@ -75,6 +75,8 @@ services:
       Frontend__BaseUrl: https://${DOMAIN:?Set DOMAIN in .env.prod}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env.prod}
       GoogleAuth__ClientId: ${GOOGLE_CLIENT_ID:-}
+      # Bot check of the public "xin dùng hệ thống" form. Empty refuses every application (fails closed).
+      Turnstile__SecretKey: ${TURNSTILE_SECRET_KEY:-}
       # Browser and API share one origin behind Caddy; listed anyway so a misconfigured proxy fails closed.
       Cors__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env.prod}
       # Caddy's fixed address (below). The API takes the client IP that Caddy puts in X-Forwarded-For only from it,

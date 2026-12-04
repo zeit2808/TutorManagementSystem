@@ -42,6 +42,7 @@ var connectionString = DatabaseConnectionPool.Tune(
 var trustedProxies = builder.Configuration.GetSection("RateLimit:TrustedProxies").Get<string[]>() ?? [];
 var loginPermitLimit = builder.Configuration.GetValue("RateLimit:LoginPermitLimit", 30);
 var loginWindowSeconds = builder.Configuration.GetValue("RateLimit:LoginWindowSeconds", 60);
+var centerApplicationPermitLimit = builder.Configuration.GetValue("RateLimit:CenterApplicationPermitLimit", 5);
 if (loginPermitLimit is < 1 or > 1000 || loginWindowSeconds is < 1 or > 3600)
     throw new InvalidOperationException("Login rate limit configuration is outside the supported range.");
 if (trustedProxies.Length > 0)
@@ -155,6 +156,16 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+    // Public "xin dùng hệ thống" form: a handful of applications per address and hour is plenty.
+    options.AddPolicy("center-application", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = centerApplicationPermitLimit,
+            Window = TimeSpan.FromHours(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
     options.AddPolicy("password-authenticated", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -197,6 +208,8 @@ mvcBuilder
 
 builder.Services.AddIdentityAccessInfrastructure(connectionString);
 builder.Services.AddOrganizationsInfrastructure(connectionString);
+builder.Services.AddCenterApplications(builder.Configuration["Turnstile:SecretKey"],
+    builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
 builder.Services.AddAcademicsInfrastructure(connectionString);
 builder.Services.AddFinanceInfrastructure(connectionString);
 

@@ -22,6 +22,21 @@ public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePas
     }
 }
 
+public sealed class SetPasswordRequestValidator : AbstractValidator<SetPasswordRequest>
+{
+    public SetPasswordRequestValidator()
+    {
+        RuleFor(request => request.IdToken).NotEmpty().Length(20, 16_384);
+        PasswordRules.Apply(RuleFor(request => request.NewPassword));
+        RuleFor(request => request.ConfirmPassword).Equal(request => request.NewPassword)
+            .WithMessage("Password confirmation does not match.");
+        RuleFor(request => request.Username!)
+            .Must(SetPasswordPolicy.IsValidUsername)
+            .When(request => !string.IsNullOrWhiteSpace(request.Username))
+            .WithMessage("Username must be 3–50 letters, digits, dot, underscore or hyphen.");
+    }
+}
+
 public sealed class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRequest>
 {
     public ForgotPasswordRequestValidator() =>

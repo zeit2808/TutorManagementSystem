@@ -25,7 +25,8 @@ public sealed class GoogleIdentityVerifier(IOptions<GoogleAuthOptions> options) 
                 new GoogleJsonWebSignature.ValidationSettings { Audience = [clientId] });
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(payload.Subject) || string.IsNullOrWhiteSpace(payload.Email)) return null;
-            return new GoogleIdentity(payload.Subject, payload.Email, payload.EmailVerified, payload.HostedDomain);
+            return new GoogleIdentity(payload.Subject, payload.Email, payload.EmailVerified, payload.HostedDomain,
+                payload.IssuedAtTimeSeconds is { } issued ? DateTimeOffset.FromUnixTimeSeconds(issued) : null);
         }
         catch (InvalidJwtException)
         {

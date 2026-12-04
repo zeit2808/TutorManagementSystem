@@ -13,4 +13,10 @@ public sealed class PlatformAdminReader(IdentityDbContext dbContext) : IPlatform
                     user.EmailVerifiedAtUtc != null &&
                     user.UserRoles.Any(userRole => userRole.RoleId == SystemRoles.PlatformAdminId),
             cancellationToken);
+
+    public async Task<IReadOnlyList<string>> ListActiveEmailsAsync(CancellationToken cancellationToken) =>
+        await dbContext.Users.AsNoTracking()
+            .Where(user => user.IsActive && user.EmailVerifiedAtUtc != null &&
+                           user.UserRoles.Any(userRole => userRole.RoleId == SystemRoles.PlatformAdminId))
+            .OrderBy(user => user.Email).Select(user => user.Email).Take(20).ToListAsync(cancellationToken);
 }

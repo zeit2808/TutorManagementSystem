@@ -10,6 +10,7 @@ public static class SecurityAuditEventTypes
     public const string GoogleLinked = "google_account_linked";
     public const string PasswordReset = "password_reset";
     public const string PasswordChanged = "password_changed";
+    public const string PasswordSet = "password_set";
     public const string LogoutAll = "logout_all";
     public const string ProfileUpdated = "profile_updated";
     public const string EmailChangeRequested = "email_change_requested";

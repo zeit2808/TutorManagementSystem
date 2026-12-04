@@ -1,6 +1,8 @@
 namespace TutorManagement.Modules.IdentityAccess.Application.Authentication.Google;
 
-public sealed record GoogleIdentity(string Subject, string Email, bool EmailVerified, string? HostedDomain);
+/// <param name="IssuedAtUtc">When Google issued the token; used to require a fresh sign-in for sensitive changes.</param>
+public sealed record GoogleIdentity(string Subject, string Email, bool EmailVerified, string? HostedDomain,
+    DateTimeOffset? IssuedAtUtc = null);
 
 public interface IGoogleIdentityVerifier
 {

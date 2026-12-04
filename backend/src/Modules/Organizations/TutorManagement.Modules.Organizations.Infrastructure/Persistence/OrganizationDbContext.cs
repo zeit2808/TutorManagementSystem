@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TutorManagement.Modules.Organizations.Application.Centers;
 using TutorManagement.Modules.Organizations.Application.Centers.Abstractions;
+using TutorManagement.Modules.Organizations.Domain.CenterApplications;
 using TutorManagement.Modules.Organizations.Domain.Centers;
 using TutorManagement.Modules.Organizations.Domain.Rooms;
 using TutorManagement.SharedKernel.Exceptions;
@@ -16,6 +17,7 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     public DbSet<Center> Centers => Set<Center>();
     public DbSet<CenterChangeRequest> CenterChangeRequests => Set<CenterChangeRequest>();
     public DbSet<Room> Rooms => Set<Room>();
+    public DbSet<CenterApplication> CenterApplications => Set<CenterApplication>();
 
     async Task<int> IOrganizationUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken)
     {

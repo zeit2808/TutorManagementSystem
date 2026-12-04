@@ -12,6 +12,15 @@ public static class PasswordSecurityMessageFactory
             tokenId,
             nowUtc);
 
+    public static EmailOutboxMessage CreatePasswordSet(User user, DateTimeOffset nowUtc) =>
+        EmailOutboxMessage.Create(
+            user.Email,
+            $"Đã đặt mật khẩu đăng nhập — {EmailBranding.AppName}",
+            $"Tài khoản của bạn vừa được đặt mật khẩu. Từ nay bạn có thể đăng nhập bằng email {user.Email}" +
+            (user.Username is null ? string.Empty : $" hoặc tên đăng nhập {user.Username}") +
+            " cùng mật khẩu này, kể cả khi không đăng nhập được bằng Google. Nếu không phải bạn, hãy đổi mật khẩu và liên hệ trung tâm ngay.",
+            nowUtc);
+
     public static EmailOutboxMessage CreatePasswordChanged(User user, DateTimeOffset nowUtc) =>
         EmailOutboxMessage.Create(
             user.Email,

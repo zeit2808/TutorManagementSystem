@@ -9,8 +9,8 @@ public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
     {
         RuleFor(request => request.Username)
             .NotEmpty()
-            .Length(3, 50)
-            .Matches("^[a-zA-Z0-9._@-]+$")
+            .Length(3, 254)
+            .Matches("^[a-zA-Z0-9._@+-]+$")
             .WithMessage("Username contains unsupported characters.");
 
         RuleFor(request => request.Password)
