@@ -74,8 +74,8 @@ public sealed class RealPostgresTuitionSnapshotTests
             var student = Student.Create(center.Id, "HS-000001", "Nguyễn An", past);
             // Thursdays 18:00 from 15/01: cycles 15/01–14/02, 15/02–14/03, 15/03–14/04 (19/03, 26/03, 02/04, 09/04).
             var sessions = Enumerable.Range(0, 14)
-                .Select(week => TeachingSession.Create(center.Id, cls.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7 * week),
-                    Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+                .Select(week => TeachingSession.Create(center.Id, cls.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7.0 * week),
+                    Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
             var enrollment = Enrollment.Create(center.Id, cls.Id, student.Id, past);
             var academicsOptions = new DbContextOptionsBuilder<AcademicsDbContext>().UseNpgsql(connectionString).Options;
             await using (var db = new AcademicsDbContext(academicsOptions))

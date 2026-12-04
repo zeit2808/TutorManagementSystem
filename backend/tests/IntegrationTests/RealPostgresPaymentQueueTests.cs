@@ -70,7 +70,7 @@ public sealed class RealPostgresPaymentQueueTests
         var an = Student.CreateForUser(center.Id, anUser.Id, $"HS{marker}", "Nguyễn An", past);
         var binh = Student.Create(center.Id, $"HB{marker}", "Lê Bình", past);
         var sessions = Enumerable.Range(0, 12).Select(week => TeachingSession.Create(center.Id, math.Id, teacher.Id, room.Id,
-            Local(1, 15).AddDays(7 * week), Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+            Local(1, 15).AddDays(7.0 * week), Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
         await using (var identity = new IdentityDbContext(
                          new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(connectionString).Options))
         {

@@ -184,12 +184,8 @@ public sealed class CenterLedger
         {
             if (_paid is not null && _paidReceiptCount == Receipts.Count) return _paid;
             var paid = new Dictionary<Guid, long>();
-            foreach (var receipt in Receipts)
-            {
-                if (receipt.IsVoided) continue;
-                foreach (var line in receipt.Allocations)
-                    paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) + line.Amount;
-            }
+            foreach (var line in Receipts.Where(x => !x.IsVoided).SelectMany(x => x.Allocations))
+                paid[line.ChargeId] = paid.GetValueOrDefault(line.ChargeId) + line.Amount;
             _paidReceiptCount = Receipts.Count;
             return _paid = paid;
         }
@@ -291,10 +287,11 @@ public sealed class CenterLedger
         // Charges per enrollment, looked up for every (enrollment, cycle): scanning all charges each time cost
         // enrollments × cycles × charges (R5 step 1).
         var byEnrollment = Charges.GroupBy(x => x.EnrollmentId).ToDictionary(x => x.Key, x => x.ToList());
-        foreach (var classId in Fees.Select(x => x.ClassId).Distinct())
+        // A one-student ledger leaves classes the student is not in to the center-wide sync.
+        var classIds = Fees.Select(x => x.ClassId).Distinct()
+            .Where(classId => !ScopeStudentId.HasValue || Enrollments.Any(x => x.ClassId == classId));
+        foreach (var classId in classIds)
         {
-            // A one-student ledger leaves classes the student is not in to the center-wide sync.
-            if (ScopeStudentId.HasValue && !Enrollments.Any(x => x.ClassId == classId)) continue;
             var sessions = SessionsOf(classId).ToArray();
             if (!Anchors.TryGetValue(classId, out var anchor))
             {

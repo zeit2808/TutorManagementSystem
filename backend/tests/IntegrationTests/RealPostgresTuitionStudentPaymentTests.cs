@@ -173,8 +173,8 @@ public sealed class RealPostgresTuitionStudentPaymentTests
             var people = Enumerable.Range(1, students)
                 .Select(i => Student.Create(center.Id, $"HS-{i:000000}", $"Học sinh {i}", past)).ToArray();
             var sessions = Enumerable.Range(0, 14)
-                .Select(week => TeachingSession.Create(center.Id, cls.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7 * week),
-                    Local(1, 15).AddDays(7 * week).AddMinutes(90), past)).ToArray();
+                .Select(week => TeachingSession.Create(center.Id, cls.Id, teacher.Id, room.Id, Local(1, 15).AddDays(7.0 * week),
+                    Local(1, 15).AddDays(7.0 * week).AddMinutes(90), past)).ToArray();
             var fixture = new Fixture(connectionString, new MutableClock(Local(3, 20, 9)), center.Id, owner.Id,
                 people.Select(x => x.Id).ToArray());
 
