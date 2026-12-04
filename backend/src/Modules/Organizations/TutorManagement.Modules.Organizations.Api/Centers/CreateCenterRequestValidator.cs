@@ -11,8 +11,8 @@ public sealed class CreateCenterRequestValidator : AbstractValidator<CreateCente
         RuleFor(request => request.DisplayName).NotEmpty().MaximumLength(150);
         RuleFor(request => request.TaxCode)
             .NotEmpty()
-            .Matches(@"^\d{10}(?:-\d{3})?$")
-            .WithMessage("Tax code must contain 10 digits, optionally followed by a 3-digit branch suffix.");
+            .Matches(TaxCodeRule.Pattern)
+            .WithMessage(TaxCodeRule.Message);
         RuleFor(request => request.BusinessRegistrationNumber).MaximumLength(50);
         RuleFor(request => request.Address).NotEmpty().MaximumLength(500);
         RuleFor(request => request.ContactEmail).NotEmpty().EmailAddress().MaximumLength(254);

@@ -7,7 +7,6 @@ namespace TutorManagement.Modules.Organizations.Api.CenterApplications;
 internal static class ApplicationRules
 {
     public const string MobilePattern = @"^(?:\+84|0)(?:3|5|7|8|9)\d{8}$";
-    public const string TaxCodePattern = @"^\d{10}(?:-\d{3})?$";
 }
 
 public sealed class SubmitCenterApplicationRequestValidator : AbstractValidator<SubmitCenterApplicationRequest>
@@ -39,8 +38,8 @@ public sealed class ApproveCenterApplicationRequestValidator : AbstractValidator
     {
         RuleFor(x => x.LegalName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.DisplayName).MaximumLength(150);
-        RuleFor(x => x.TaxCode).NotEmpty().Matches(ApplicationRules.TaxCodePattern)
-            .WithMessage("Tax code must contain 10 digits, optionally followed by a 3-digit branch suffix.");
+        RuleFor(x => x.TaxCode).NotEmpty().Matches(Centers.TaxCodeRule.Pattern)
+            .WithMessage(Centers.TaxCodeRule.Message);
         RuleFor(x => x.BusinessRegistrationNumber).MaximumLength(50);
         RuleFor(x => x.Address).NotEmpty().MaximumLength(500);
         RuleFor(x => x.ContactPhone).Matches(ApplicationRules.MobilePattern)
