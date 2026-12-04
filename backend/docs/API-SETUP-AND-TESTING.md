@@ -256,7 +256,8 @@ Worker bắt buộc khi test resend/verify email. Để gửi email thật qua S
 | `GET` | `/health/ready` | Không | API và PostgreSQL sẵn sàng |
 | `POST` | `/api/v1/auth/verify-email` | Không | Xác minh email bằng token một lần |
 | `POST` | `/api/v1/auth/resend-verification-email` | Không | Gửi lại email, luôn trả `204` |
-| `POST` | `/api/v1/auth/login` | Không | Trả access token và đặt refresh cookie |
+| `POST` | `/api/v1/auth/login` | Không | Trả access token và đặt refresh cookie. Ô `username` nhận tên đăng nhập **hoặc email** |
+| `POST` | `/api/v1/auth/password/set` | Bearer access token | Tài khoản chỉ có Google đặt mật khẩu dự phòng (kèm tên đăng nhập nếu muốn). Cần `idToken` Google mới lấy trong 10 phút của đúng tài khoản Google đã gắn |
 | `POST` | `/api/v1/auth/refresh-token` | HttpOnly cookie | Rotate refresh token và trả access token mới |
 | `POST` | `/api/v1/auth/logout` | HttpOnly cookie, có thể không có | Revoke session hiện tại |
 | `POST` | `/api/v1/auth/logout-all` | Bearer access token | Revoke tất cả session của user |

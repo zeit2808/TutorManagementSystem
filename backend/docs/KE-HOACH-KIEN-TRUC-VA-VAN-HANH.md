@@ -208,6 +208,24 @@ Nên có phương án dự phòng. Nhưng **không nên mở cho tự đăng ký
 - Theo dõi số lần đăng nhập Google thất bại, tăng bất thường thì cảnh báo.
 - Trang đăng nhập hiện sẵn cách đăng nhập khác khi nút Google không tải được.
 
+### Đã làm: phương án (a) (04/12/2026)
+
+Chốt với người dùng: chỉ làm (a), đăng nhập bằng **email hoặc tên đăng nhập**, chưa làm tài khoản phụ huynh.
+
+- **Một tài khoản, nhiều cách đăng nhập.** Đặt mật khẩu không tạo tài khoản hay hồ sơ học sinh mới, chỉ thêm cách vào cho đúng tài khoản đang có. Vào bằng Google hay bằng mật khẩu đều ra cùng các hồ sơ ở các trung tâm.
+- `POST /api/v1/auth/password/set` (`SetPasswordCommand`):
+  - Chỉ cho tài khoản **chưa có mật khẩu**, đang hoạt động và email đã xác minh (Gmail và Google Workspace tự được xác minh).
+  - Phải kèm một lần đăng nhập Google **mới trong 10 phút** của **đúng tài khoản Google đã gắn**, để người mượn máy đang mở sẵn không tự đặt được mật khẩu.
+  - Tuỳ chọn đặt tên đăng nhập khi tài khoản chưa có.
+  - Gửi email báo cho chủ tài khoản và ghi nhật ký bảo mật `password_set`.
+- `POST /api/v1/auth/login`: ô `username` nhận cả email (tối đa 254 ký tự). Có `@` thì tìm theo email trước, không thấy mới tìm theo tên đăng nhập.
+- "Quên mật khẩu" không cần sửa: tài khoản đã đặt mật khẩu dự phòng dùng được ngay.
+- Bộ đếm `tm.google_login.failures` (meter `TutorManagement.Identity`, nhãn `reason`: `invalid_token`, `inactive`, `link_required`, `conflict`). Trên máy chủ, đặt cảnh báo trong Seq khi `invalid_token` tăng bất thường.
+- Test `RealPostgresBackupPasswordTests`.
+- Giao diện ở repo frontend: mục đặt mật khẩu dự phòng trong trang tài khoản, nhắc sau khi đăng nhập Google, ô đăng nhập ghi "Email hoặc tên đăng nhập", và form mật khẩu luôn hiện khi nút Google không tải được.
+
+**Giới hạn:** chỉ cứu được học sinh đã từng vào bằng Google **và** đã đặt mật khẩu trước khi có sự cố. Học sinh chưa có Gmail cần phương án (c) ở một đợt sau.
+
 ---
 
 ## 7. Dịch vụ bên ngoài và các "hộp" Docker nên thêm

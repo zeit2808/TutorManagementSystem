@@ -66,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<LogoutAllCommand>, LogoutAllCommandHandler>();
         services.AddScoped<ICommandHandler<ChangePasswordCommand, AuthenticationResult>, ChangePasswordCommandHandler>();
         services.AddScoped<ICommandHandler<ForgotPasswordCommand>, ForgotPasswordCommandHandler>();
+        services.AddScoped<ICommandHandler<SetPasswordCommand>, SetPasswordCommandHandler>();
         services.AddScoped<ICommandHandler<ResetPasswordCommand>, ResetPasswordCommandHandler>();
         services.AddScoped<ICommandHandler<ResendVerificationEmailCommand>, ResendVerificationEmailCommandHandler>();
         services.AddScoped<ICommandHandler<VerifyEmailCommand>, VerifyEmailCommandHandler>();

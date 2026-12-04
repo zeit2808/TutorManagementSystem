@@ -116,6 +116,15 @@ public sealed class User : AggregateRoot<Guid>
         PasswordHash = passwordHash;
     }
 
+    /// <summary>Gives an account created without one (Google) a username. Input must already be validated.</summary>
+    public void SetUsername(string username)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        if (Username is not null) throw new InvalidOperationException("The account already has a username.");
+        Username = username.Trim();
+        NormalizedUsername = Username.ToUpperInvariant();
+    }
+
     public void VerifyEmail(DateTimeOffset verifiedAtUtc)
     {
         EmailVerifiedAtUtc ??= verifiedAtUtc;

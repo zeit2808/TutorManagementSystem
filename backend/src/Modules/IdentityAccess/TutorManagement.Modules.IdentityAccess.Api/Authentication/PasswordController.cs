@@ -22,9 +22,11 @@ public sealed class PasswordController(
     IValidator<ChangePasswordRequest> changeValidator,
     IValidator<ForgotPasswordRequest> forgotValidator,
     IValidator<ResetPasswordRequest> resetValidator,
+    IValidator<SetPasswordRequest> setValidator,
     ICommandHandler<ChangePasswordCommand, AuthenticationResult> changeHandler,
     ICommandHandler<ForgotPasswordCommand> forgotHandler,
     ICommandHandler<ResetPasswordCommand> resetHandler,
+    ICommandHandler<SetPasswordCommand> setHandler,
     IRefreshTokenCookieManager cookieManager) : ControllerBase
 {
     [Authorize]
@@ -68,6 +70,40 @@ public sealed class PasswordController(
             AccessToken = result.Value.AccessToken,
             ExpiresIn = result.Value.ExpiresInSeconds
         }, "Password changed. Continue with this session and replace the access token."));
+    }
+
+    /// <summary>
+    /// Adds a backup password to an account that signs in with Google only. Requires a Google sign-in of the linked
+    /// account from the last 10 minutes. Sessions stay as they are; the owner is told by email.
+    /// </summary>
+    [Authorize]
+    [EnableRateLimiting("password-authenticated")]
+    [HttpPost("set")]
+    [Consumes("application/json")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Set([FromBody] SetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var errors = await ValidateAsync(setValidator, request, cancellationToken);
+        if (errors.Count > 0) return BadRequest(Failure<object>(errors, "Request validation failed."));
+        if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var userId))
+            return Unauthorized(Failure<object>([IdentityErrors.InvalidCredentials], "Authentication required."));
+
+        var result = await setHandler.HandleAsync(new SetPasswordCommand(userId, request.IdToken, request.NewPassword,
+            request.Username, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+            HttpContext.TraceIdentifier), cancellationToken);
+        if (result.IsFailure)
+        {
+            var response = Failure<object>([result.Error], "Setting a password failed.");
+            if (result.Error == IdentityErrors.InvalidCredentials) return Unauthorized(response);
+            if (result.Error == IdentityErrors.PasswordAlreadySet || result.Error == IdentityErrors.UsernameAlreadyExists)
+                return Conflict(response);
+            return BadRequest(response);
+        }
+        return NoContent();
     }
 
     [AllowAnonymous]

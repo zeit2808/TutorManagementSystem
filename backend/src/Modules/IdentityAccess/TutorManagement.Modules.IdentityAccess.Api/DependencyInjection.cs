@@ -25,6 +25,7 @@ public static class DependencyInjection
         builder.Services.AddSingleton<IRefreshTokenCookieManager, RefreshTokenCookieManager>();
         builder.Services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
         builder.Services.AddScoped<IValidator<ChangePasswordRequest>, ChangePasswordRequestValidator>();
+        builder.Services.AddScoped<IValidator<SetPasswordRequest>, SetPasswordRequestValidator>();
         builder.Services.AddScoped<IValidator<ForgotPasswordRequest>, ForgotPasswordRequestValidator>();
         builder.Services.AddScoped<IValidator<ResetPasswordRequest>, ResetPasswordRequestValidator>();
         builder.Services.AddScoped<
