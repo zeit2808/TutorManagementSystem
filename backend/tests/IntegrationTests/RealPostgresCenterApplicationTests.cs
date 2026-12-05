@@ -40,7 +40,7 @@ public sealed partial class RealPostgresCenterApplicationTests
         var adminEmail = $"admin_{suffix}@example.com";
         var approvedEmail = $"chu_{suffix}@example.com";
         var rejectedEmail = $"tu_choi_{suffix}@example.com";
-        // 12 digits: an individual tutor's personal tax code (the citizen ID number).
+        // 12 digits: a center registered as a household business uses its owner's citizen ID number.
         var taxCode = string.Concat(RandomNumberGenerator.GetInt32(100_000, 999_999).ToString(System.Globalization.CultureInfo.InvariantCulture),
             RandomNumberGenerator.GetInt32(100_000, 999_999).ToString(System.Globalization.CultureInfo.InvariantCulture));
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -134,7 +134,7 @@ public sealed partial class RealPostgresCenterApplicationTests
             // 3. Approve with the legal details staff checked: the center exists, approved, and the owner is invited.
             var applicationId = await FindIdAsync(AdminAsync, approvedEmail);
             using (var approve = await AdminAsync(HttpMethod.Post, $"/api/v1/platform/center-applications/{applicationId}/approve",
-                       new { legalName = "Nguyễn Văn A (gia sư cá nhân)", taxCode, address = "1 Lê Lợi, Quận 1, TP.HCM" }))
+                       new { legalName = "Hộ kinh doanh Trung tâm Ánh Sao", taxCode, address = "1 Lê Lợi, Quận 1, TP.HCM" }))
             {
                 Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
                 using var json = JsonDocument.Parse(await approve.Content.ReadAsStringAsync());

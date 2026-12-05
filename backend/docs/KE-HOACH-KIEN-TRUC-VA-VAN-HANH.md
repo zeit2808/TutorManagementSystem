@@ -190,7 +190,7 @@ Form công khai (Turnstile) ──▶ Chờ xác nhận email ── bấm link 
   - Các email này được xếp vào hàng đợi cùng giao dịch với đơn.
 - **Duyệt** (`POST /platform/center-applications/{id}/approve`):
   - Quản trị viên nhập tên pháp lý, mã số thuế, địa chỉ (và số đăng ký kinh doanh nếu có).
-  - Mã số thuế nhận 10 số (có thể kèm `-XXX` của chi nhánh) cho tổ chức, hộ kinh doanh, hoặc **12 số** cho gia sư cá nhân (từ 01/7/2025 mã số thuế cá nhân là số CCCD). Quy tắc này dùng chung cho tạo trung tâm, yêu cầu thay đổi hồ sơ và duyệt đơn.
+  - Mã số thuế nhận 10 số (có thể kèm `-XXX` của chi nhánh) cho trung tâm là công ty, hoặc **12 số** cho trung tâm đăng ký **hộ kinh doanh** (từ 01/7/2025 dùng số CCCD của người đứng tên). Hệ thống vẫn chỉ tạo trung tâm. Quy tắc này dùng chung cho tạo trung tâm, yêu cầu thay đổi hồ sơ và duyệt đơn.
   - Hệ thống tạo trung tâm ở trạng thái **Đã duyệt**, ghi ai duyệt và lúc nào, rồi gửi lời mời chủ trung tâm qua luồng mời có sẵn (hạn 48 giờ).
   - Bị chặn khi: trùng mã số thuế, email là tài khoản học sinh, hoặc email đã làm chủ một trung tâm.
   - Nếu lời mời không gửi được, trung tâm vẫn được tạo và kết quả trả về ghi rõ lý do, để mời lại từ trang trung tâm.

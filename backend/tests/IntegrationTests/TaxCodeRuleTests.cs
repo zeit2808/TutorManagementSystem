@@ -7,7 +7,8 @@ namespace TutorManagement.IntegrationTests;
 
 /// <summary>
 /// Centers, change requests and approved applications share one tax code rule: 10 digits (optionally -XXX for a
-/// branch) for organizations, 12 digits for an individual tutor (the citizen ID number since 01/07/2025).
+/// branch) for a company, 12 digits for a center registered as a household business (its owner's citizen ID number
+/// since 01/07/2025).
 /// </summary>
 public sealed class TaxCodeRuleTests
 {
@@ -23,12 +24,12 @@ public sealed class TaxCodeRuleTests
     public void Every_center_form_accepts_the_same_tax_codes(string taxCode, bool valid)
     {
         var create = new CreateCenterRequestValidator().Validate(new CreateCenterRequest(
-            "Gia sư Nguyễn Văn A", "Gia sư A", taxCode, null, "1 Lê Lợi, Huế", "a@example.com", "0912345678"));
+            "Hộ kinh doanh Trung tâm Ánh Sao", "Ánh Sao", taxCode, null, "1 Lê Lợi, Huế", "a@example.com", "0912345678"));
         var change = new RequestCenterChangeRequestValidator().Validate(new RequestCenterChangeRequest(
-            "Gia sư Nguyễn Văn A", "Gia sư A", taxCode, null, "1 Lê Lợi, Huế", "a@example.com", "0912345678",
+            "Hộ kinh doanh Trung tâm Ánh Sao", "Ánh Sao", taxCode, null, "1 Lê Lợi, Huế", "a@example.com", "0912345678",
             "Đổi mã số thuế", "Ảnh CCCD"));
         var approve = new ApproveCenterApplicationRequestValidator().Validate(new ApproveCenterApplicationRequest(
-            "Gia sư Nguyễn Văn A", null, taxCode, null, "1 Lê Lợi, Huế", null));
+            "Hộ kinh doanh Trung tâm Ánh Sao", null, taxCode, null, "1 Lê Lợi, Huế", null));
 
         Assert.Equal(valid, create.IsValid);
         Assert.Equal(valid, change.IsValid);
