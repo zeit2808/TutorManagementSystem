@@ -105,15 +105,14 @@ public sealed class ApiSmokeTests : IClassFixture<WebApplicationFactory<Program>
     }
 
     [Fact]
-    public async Task Authenticated_endpoint_supports_xml_content_negotiation()
+    public async Task Xml_is_not_offered()
     {
         using var request = CreateAuthorizedRequest("PlatformAdmin");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/xml"));
 
         using var response = await _client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
     }
 
     [Fact]

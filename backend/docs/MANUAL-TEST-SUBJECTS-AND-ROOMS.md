@@ -126,7 +126,7 @@ Mở **Test → Test Explorer → Run All Tests**, hoặc lọc theo `SubjectCat
 - **Phòng học lỗi DB tương tự:** kiểm tra bạn đang kết nối đúng database và có migration `AddCenterRooms` trong `organization.__ef_migrations_history`.
 - **401:** đăng nhập lại, copy `data.accessToken` mới, Authorize lại. Refresh cookie không thay thế access token cho các API này.
 - **403:** kiểm tra `GET /me/centers`: membership active, đúng `centerId`, role và center `Approved`. Đổi token PlatformAdmin thành token Owner/Admin của center nếu đang test thao tác quản lý.
-- **406:** API hỗ trợ `Accept: application/json` và `application/xml`, kể cả danh sách có dữ liệu. `text/csv` hoặc media type không hỗ trợ phải trả `406`. Nếu XML trả `406`/`500`, đó là lỗi cần báo lại, không phải tình huống bình thường.
+- **406:** API chỉ trả `application/json`. `application/xml`, `text/csv` hay media type khác phải trả `406`.
 - **409:** đọc `errors[0].code`. Mã/tên trùng thì dùng dữ liệu khác; version cũ thì GET lại; đã archive thì reactivate trước khi sửa.
 
 Sau khi hoàn tất, bạn có thể để lại các bản ghi test để kiểm tra soft archive, hoặc archive chúng qua API. Nếu môn/phòng đang được lớp hay buổi dạy tham chiếu, hãy xử lý các phụ thuộc nghiệp vụ trước; không xóa trực tiếp trong DB.

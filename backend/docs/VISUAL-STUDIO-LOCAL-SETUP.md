@@ -16,7 +16,7 @@ tác EF Core migration.
 - Cả ba EF model không có thay đổi chưa được migrate.
 - Build toàn solution: 0 warning, 0 error.
 - Test: 31/31 pass (3 architecture, 28 integration).
-- API thật đã qua smoke test: health, Swagger, module status, JSON/XML/406,
+- API thật đã qua smoke test: health, Swagger, module status, JSON/406,
   login, Owner authorization, refresh, logout, logout-all và CORS credentials.
 
 `organization` và `academics` hiện chỉ có `__ef_migrations_history`. Đây không
@@ -234,7 +234,7 @@ Secrets, không đặt trong `appsettings.json`.
 4. Kết quả hiện tại: 31 pass = 3 ArchitectureTests + 28 IntegrationTests.
 
 Integration test đã kiểm tra validation, Owner/Teacher authorization, HttpOnly
-cookie, refresh rotation, logout, logout-all, CORS, JSON/XML và 406. Không cần
+cookie, refresh rotation, logout, logout-all, CORS, JSON và 406. Không cần
 tạo dữ liệu rác trong DB mỗi lần regression test.
 
 ## 10. Quy trình hằng ngày

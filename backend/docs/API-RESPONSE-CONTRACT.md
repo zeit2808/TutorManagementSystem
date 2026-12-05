@@ -38,7 +38,7 @@ Lỗi:
 
 API `204 No Content` vẫn không có body. API forgot-password `202` giữ thông báo chung, không có `data`/`errors` vì không trả dữ liệu và cần tránh tiết lộ tài khoản tồn tại.
 
-XML vẫn được hỗ trợ theo content negotiation hiện có; quy tắc bỏ null này áp dụng cho JSON.
+API chỉ trả JSON (đã bỏ XML ngày 05/12/2026); `Accept` khác `application/json` nhận `406`.
 
 ## 2. Những trường đã thu gọn
 
