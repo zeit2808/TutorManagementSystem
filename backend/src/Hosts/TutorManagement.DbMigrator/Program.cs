@@ -63,13 +63,25 @@ foreach (var context in contexts)
 }
 
 // H2: query statistics. Only where the server preloads the library (compose.yaml does); the extension itself needs a
-// role allowed to create it. Either missing only costs the statistics, never the migration.
+// role allowed to create it. Either missing only costs the statistics, never the migration. Reading the setting itself
+// needs superuser or pg_read_all_settings, which a plain application role on a local server does not have.
 await using (var connection = new NpgsqlConnection(connectionString))
 {
     await connection.OpenAsync();
-    await using var preloaded = new NpgsqlCommand(
-        "SELECT current_setting('shared_preload_libraries') LIKE '%pg_stat_statements%'", connection);
-    if (await preloaded.ExecuteScalarAsync() is true)
+    bool? isPreloaded;
+    try
+    {
+        await using var preloaded = new NpgsqlCommand(
+            "SELECT current_setting('shared_preload_libraries') LIKE '%pg_stat_statements%'", connection);
+        isPreloaded = await preloaded.ExecuteScalarAsync() is true;
+    }
+    catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+    {
+        isPreloaded = null;
+        MigrationLog.QueryStatisticsUnknown(logger);
+    }
+
+    if (isPreloaded is true)
     {
         try
         {
@@ -82,7 +94,7 @@ await using (var connection = new NpgsqlConnection(connectionString))
             MigrationLog.QueryStatisticsNotAllowed(logger);
         }
     }
-    else
+    else if (isPreloaded is false)
     {
         MigrationLog.QueryStatisticsOff(logger);
     }
@@ -123,4 +135,8 @@ internal static partial class MigrationLog
     [LoggerMessage(EventId = 2005, Level = LogLevel.Warning,
         Message = "pg_stat_statements is preloaded but this role may not create the extension; ask a superuser to run CREATE EXTENSION pg_stat_statements.")]
     internal static partial void QueryStatisticsNotAllowed(ILogger logger);
+
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Information,
+        Message = "Query statistics skipped: this role may not read shared_preload_libraries (needs pg_read_all_settings).")]
+    internal static partial void QueryStatisticsUnknown(ILogger logger);
 }
