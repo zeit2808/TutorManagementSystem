@@ -174,4 +174,4 @@ Nhấp phải bảng → **View/Edit Data → All Rows**. Ở phần Constraints
 - `409`: username/email/phone đã tồn tại hoặc invitation active bị trùng.
 - `422`: center chưa approved hoặc invitation không còn hợp lệ.
 
-Các response vẫn theo envelope `success`, `message`, `data`, `errors`, `traceId` và hỗ trợ JSON/XML. Endpoint GET centers đã được smoke-test với `Accept: application/xml` và trả HTTP 200, không còn lỗi 406.
+Các response vẫn theo envelope `success`, `message`, `data`, `errors`, `traceId` và chỉ trả JSON.

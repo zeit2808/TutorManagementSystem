@@ -98,7 +98,7 @@ public sealed class AuthController(
     [HttpPost("login")]
     [EnableRateLimiting("login")]
     [Consumes("application/json")]
-    [Produces("application/json", "application/xml")]
+    [Produces("application/json")]
     [ProducesResponseType<ApiResponse<TokenResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status401Unauthorized)]
@@ -141,7 +141,7 @@ public sealed class AuthController(
 
     [AllowAnonymous]
     [HttpPost("refresh-token")]
-    [Produces("application/json", "application/xml")]
+    [Produces("application/json")]
     [ProducesResponseType<ApiResponse<TokenResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<ApiResponse<TokenResponse>>> RefreshToken(

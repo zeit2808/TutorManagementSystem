@@ -581,15 +581,7 @@ Invoke-WebRequest `
   -Headers @{ Accept = 'application/json'; Authorization = "Bearer $accessToken" }
 ```
 
-XML:
-
-```powershell
-Invoke-WebRequest `
-  -Uri "$baseUrl/api/v1/platform/centers" `
-  -Headers @{ Accept = 'application/xml'; Authorization = "Bearer $accessToken" }
-```
-
-Media type không hỗ trợ:
+API chỉ trả JSON. Media type khác, kể cả `application/xml`, trả `406`:
 
 ```powershell
 try {
@@ -603,7 +595,7 @@ catch {
 }
 ```
 
-Kết quả cuối phải là `406 Not Acceptable`. Nếu client không cần XML, luôn đặt:
+Kết quả cuối phải là `406 Not Acceptable`. Client luôn đặt:
 
 ```http
 Accept: application/json
@@ -803,5 +795,5 @@ JWT signing key.
 - [ ] Logout và Logout All trả `204`.
 - [ ] Refresh sau logout trả `401`.
 - [ ] CORS preflight trả allow-origin và allow-credentials đúng.
-- [ ] XML trả `200`, media type không hỗ trợ trả `406`.
+- [ ] JSON trả `200`; XML và media type khác trả `406`.
 

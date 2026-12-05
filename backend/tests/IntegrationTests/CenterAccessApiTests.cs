@@ -167,24 +167,29 @@ public sealed class CenterAccessApiTests : IClassFixture<CenterAccessApiTests.Fa
     [Theory]
     [InlineData("subjects")]
     [InlineData("rooms")]
-    public async Task Catalogs_support_xml_with_populated_responses(string catalog)
+    public async Task Catalogs_answer_json_with_populated_responses_and_refuse_xml(string catalog)
     {
         var path = $"/api/v1/centers/{ApprovedCenterId}/{catalog}";
-        var name = "XML" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var name = "CAT" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         using var create = AuthorizedRequest(OwnerId, path);
         create.Method = HttpMethod.Post;
         create.Content = catalog == "rooms"
             ? JsonContent.Create(new { name })
-            : JsonContent.Create(new { name, description = "XML test" });
+            : JsonContent.Create(new { name, description = "Catalog test" });
         using var created = await _client.SendAsync(create);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         using var request = AuthorizedRequest(TeacherId, path);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/xml"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains(name, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        using var xml = AuthorizedRequest(TeacherId, path);
+        xml.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/xml"));
+        using var refused = await _client.SendAsync(xml);
+        Assert.Equal(HttpStatusCode.NotAcceptable, refused.StatusCode);
     }
 
     [Fact]

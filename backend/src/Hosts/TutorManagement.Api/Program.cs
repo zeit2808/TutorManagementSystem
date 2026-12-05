@@ -195,10 +195,12 @@ builder.Services
 var mvcBuilder = builder.Services
     .AddControllers(options =>
     {
+        // JSON only. The web app never asked for XML, and the XML formatter probed every response type with
+        // XmlSerializer, which throws (and is caught) for records without a parameterless constructor: noise in
+        // the debugger on every request. Any other Accept value gets 406.
         options.ReturnHttpNotAcceptable = true;
-        options.Filters.Add(new ProducesAttribute("application/json", "application/xml"));
-    })
-    .AddXmlSerializerFormatters();
+        options.Filters.Add(new ProducesAttribute("application/json"));
+    });
 
 mvcBuilder
     .AddIdentityAccessApi()
