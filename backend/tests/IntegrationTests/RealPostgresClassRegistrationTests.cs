@@ -66,6 +66,12 @@ public sealed class RealPostgresClassRegistrationTests
                 await academic.SaveChangesAsync();
             }
 
+            // A registration link names the center by id only; the page shows its name, listed in the directory or not.
+            var named = await WithWorkflowAsync(academicOptions, clock, flow => flow.RegistrationCenterAsync(center.Id, default));
+            Assert.Equal("Registration E2E", named.Value.Name);
+            var unknown = await WithWorkflowAsync(academicOptions, clock, flow => flow.RegistrationCenterAsync(Guid.NewGuid(), default));
+            Assert.Equal(ClassRegistrationErrors.CenterUnavailable, unknown.Error);
+
             var key = Guid.NewGuid().ToString();
             var missingKey = await WithWorkflowAsync(academicOptions, clock, flow =>
                 flow.SubmitAsync(center.Id, firstUser.Id, "Same Student Name", "Phụ huynh Một", "0912345678", [first.Id], "", default));

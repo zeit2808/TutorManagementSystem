@@ -24,7 +24,7 @@ Nguyên tắc: khối này lấy dữ liệu của khối khác qua `Contracts` 
 | Academics `TeachingNameReader.cs` | `organization.rooms` | đọc | Hợp đồng đọc chéo |
 | Academics `ScheduleReadStores.cs` (`StudentTimetableStore`, `PersonalScheduleStore`) | `organization.centers`, `organization.rooms` | đọc | Hợp đồng đọc chéo |
 | Academics `TeachingStore.cs` | `organization.rooms` (phòng còn dùng được) | đọc | `RealPostgresTeachingFlowTests` và các test lịch dạy |
-| Academics `ClassRegistrationStore.cs` | `organization.centers` (trung tâm đã duyệt, khoá `FOR SHARE`) | đọc | `RealPostgresClassRegistrationTests` |
+| Academics `ClassRegistrationStore.cs` | `organization.centers` (trung tâm đã duyệt, khoá `FOR SHARE`; tên trung tâm cho trang mở bằng link đăng ký) | đọc | `RealPostgresClassRegistrationTests` |
 | Academics `CourseDirectoryStore.cs` | `organization.centers` | đọc | `RealPostgresStudentAccessTests`, `RealPostgresSessionLifecycleTests` |
 | Academics `StudentLinkStore.cs` | `organization.centers` | đọc | `RealPostgresStudentAccessTests` |
 | Academics `ScheduleChangeStores.cs` | `iam.users` (đọc email), `iam.email_outbox_messages` (**ghi** email báo đổi lịch) | đọc + ghi | `RealPostgresClassRegistrationTests`, `RealPostgresPersonalScheduleTests` |
