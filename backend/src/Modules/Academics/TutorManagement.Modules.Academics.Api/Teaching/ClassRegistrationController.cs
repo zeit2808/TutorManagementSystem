@@ -31,6 +31,15 @@ public sealed class ClassRegistrationController(ClassRegistrationWorkflow workfl
         return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Fail(result.Error);
     }
 
+    /// <summary>The center's name for the page a registration link opens, listed in the directory or not.</summary>
+    [Authorize(Roles = "Student"), HttpGet("registration-center")]
+    [ProducesResponseType<ApiResponse<RegistrationCenterDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RegistrationCenter(Guid centerId, CancellationToken cancellationToken)
+    {
+        var result = await workflow.RegistrationCenterAsync(centerId, cancellationToken);
+        return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Fail(result.Error);
+    }
+
     [Authorize(Roles = "Student"), HttpGet("open-classes")]
     [ProducesResponseType<ApiResponse<TeachingPage<OpenClassDto>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> OpenClasses(Guid centerId, [FromQuery] int page = 1,

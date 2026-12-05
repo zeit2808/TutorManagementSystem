@@ -8,6 +8,8 @@ using TutorManagement.SharedKernel.Primitives;
 
 namespace TutorManagement.Modules.Academics.Application.Teaching;
 
+/// <summary>What a student who opened a center's registration link sees about the center: its name only.</summary>
+public sealed record RegistrationCenterDto(Guid Id, string Name);
 public sealed record OpenClassDto(Guid Id, Guid SubjectId, string Code, string Name, int MaxStudents,
     int EnrolledCount, bool RegistrationOpen);
 public sealed record ClassApplicationDto(Guid Id, Guid SubmissionId, Guid ClassId,
@@ -41,6 +43,7 @@ public sealed record StudentSessionDto(Guid Id, Guid ClassId, Guid TeacherId, Gu
 public interface IClassRegistrationStore
 {
     Task<bool> CenterApprovedAsync(Guid centerId, CancellationToken cancellationToken);
+    Task<string?> ApprovedCenterNameAsync(Guid centerId, CancellationToken cancellationToken);
     Task<(IReadOnlyList<TeachingClass> Items, int TotalCount)> OpenClassesAsync(Guid centerId,
         int page, int pageSize, CancellationToken cancellationToken);
     Task<bool> AreClassesOpenAsync(Guid centerId, IReadOnlyList<Guid> classIds,
@@ -97,6 +100,19 @@ public sealed class ClassRegistrationWorkflow(IClassRegistrationStore store, ITe
     ITeachingNameReader? names = null, TutorManagement.Modules.IdentityAccess.Contracts.Members.IUserDirectory? users = null,
     ScheduleConflictChecker? conflicts = null, IStudentLinkStore? links = null, ClassApplicationMail? mail = null)
 {
+    /// <summary>
+    /// The name of an approved center, for the page a registration link opens. Unlike the directory this answers for
+    /// centers that are not listed too: whoever has the link was sent it by the center.
+    /// </summary>
+    public async Task<Result<RegistrationCenterDto>> RegistrationCenterAsync(Guid centerId,
+        CancellationToken cancellationToken)
+    {
+        var name = await store.ApprovedCenterNameAsync(centerId, cancellationToken);
+        return name is null
+            ? Result<RegistrationCenterDto>.Failure(ClassRegistrationErrors.CenterUnavailable)
+            : Result<RegistrationCenterDto>.Success(new RegistrationCenterDto(centerId, name));
+    }
+
     public async Task<Result<TeachingPage<OpenClassDto>>> OpenClassesAsync(Guid centerId,
         int page, int pageSize, CancellationToken cancellationToken)
     {

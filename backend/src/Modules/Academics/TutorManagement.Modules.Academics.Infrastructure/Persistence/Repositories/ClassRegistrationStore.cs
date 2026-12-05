@@ -16,6 +16,11 @@ public sealed class ClassRegistrationStore(AcademicsDbContext db) : IClassRegist
                 : "SELECT EXISTS(SELECT 1 FROM organization.centers WHERE id = @center AND status = 'Approved' FOR SHARE) AS \"Value\"",
             new NpgsqlParameter("center", centerId)).SingleAsync(cancellationToken);
 
+    public Task<string?> ApprovedCenterNameAsync(Guid centerId, CancellationToken cancellationToken) =>
+        db.Database.SqlQueryRaw<string>(
+            "SELECT display_name AS \"Value\" FROM organization.centers WHERE id = @center AND status = 'Approved'",
+            new NpgsqlParameter("center", centerId)).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<(IReadOnlyList<TeachingClass> Items, int TotalCount)> OpenClassesAsync(Guid centerId,
         int page, int pageSize, CancellationToken cancellationToken)
     {
