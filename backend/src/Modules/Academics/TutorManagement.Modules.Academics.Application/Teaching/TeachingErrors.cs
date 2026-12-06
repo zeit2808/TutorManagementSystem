@@ -32,6 +32,9 @@ public static class TeachingErrors
     public static readonly Error NoOccurrences = new("no_schedule_occurrences", "The selected weekdays and exclusions produce no sessions.", "weekdays");
     public static readonly Error SeriesAlreadyStopped = new("schedule_series_stopped", "This part of the schedule has already been stopped.");
     public static readonly Error StartedSession = new("session_already_started", "A selected session has already started and cannot be changed.");
+    public static readonly Error SessionEnded = new("session_already_ended", "The session has ended; its room and teacher can no longer change.");
+    public static readonly Error TeacherChangeAfterAttendance = new("attendance_exists_teacher",
+        "Attendance has been taken; record the teacher who actually taught on the attendance sheet instead.");
     public static readonly Error AttendanceExists = new("attendance_exists", "This session already has attendance and cannot be rescheduled or cancelled.");
     public static readonly Error InvalidAttendance = new("invalid_attendance", "Attendance details are invalid.");
     public static readonly Error InvalidAttendanceRoster = new("invalid_attendance_roster", "Attendance must reference students enrolled when the session began.");

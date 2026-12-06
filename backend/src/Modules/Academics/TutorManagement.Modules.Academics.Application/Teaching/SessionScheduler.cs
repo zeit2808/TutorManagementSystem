@@ -175,6 +175,67 @@ public sealed class SessionScheduler(ITeachingStore store, IClock clock, ITeachi
         return Result<SessionDto>.Success(SessionDto.From(session));
     }
 
+    /// <summary>
+    /// Same time, another room or teacher (a teacher who cannot come, a room under maintenance). Allowed until the
+    /// session ends, even after it started. Once attendance is taken the teacher stays: the sheet records who actually
+    /// taught. Students are told, with the old and new room or teacher.
+    /// </summary>
+    public async Task<Result<SessionDto>> ReassignAsync(Guid centerId, Guid sessionId, Guid teacherId, Guid roomId,
+        int expectedVersion, string reason, Guid? actorUserId, CancellationToken token)
+    {
+        if (!TeachingSession.IsValidReason(reason))
+            return Result<SessionDto>.Failure(TeachingErrors.InvalidSessionReason);
+        var snapshot = await store.FindSessionSnapshotAsync(centerId, sessionId, token);
+        if (snapshot is null) return Result<SessionDto>.Failure(TeachingErrors.NotFound);
+        await using var guard = await store.BeginScheduleGuardAsync(centerId,
+            [snapshot.ClassId], [snapshot.TeacherId, teacherId], [snapshot.RoomId, roomId], token);
+        var session = await store.FindSessionAsync(centerId, sessionId, token);
+        if (session is null) return Result<SessionDto>.Failure(TeachingErrors.NotFound);
+        if (session.Version != expectedVersion)
+            return Result<SessionDto>.Failure(TeachingErrors.ConcurrentChange);
+        if (!session.IsActive || session.EndUtc <= clock.UtcNow)
+            return Result<SessionDto>.Failure(TeachingErrors.SessionEnded);
+        var teacherChanged = teacherId != session.TeacherId;
+        var roomChanged = roomId != session.RoomId;
+        if (!teacherChanged && !roomChanged) return Result<SessionDto>.Failure(TeachingErrors.Invalid);
+        if (teacherChanged)
+        {
+            if (await store.SessionHasAttendanceAsync(centerId, sessionId, token))
+                return Result<SessionDto>.Failure(TeachingErrors.TeacherChangeAfterAttendance);
+            var teacher = await store.FindTeacherAsync(centerId, teacherId, token);
+            if (teacher is null || !teacher.IsActive)
+                return Result<SessionDto>.Failure(TeachingErrors.TeacherUnavailable);
+        }
+        if (roomChanged && !await store.RoomIsActiveAsync(centerId, roomId, token))
+            return Result<SessionDto>.Failure(TeachingErrors.RoomUnavailable);
+        var conflicts = await store.ListResourceSessionsAsync(centerId, session.ClassId,
+            teacherId, roomId, session.StartUtc, session.EndUtc, token);
+        if (conflicts.Any(x => x.Id != sessionId))
+            return Result<SessionDto>.Failure(TeachingErrors.ScheduleConflict);
+
+        var (oldTeacher, oldRoom) = (session.TeacherId, session.RoomId);
+        session.Reassign(teacherId, roomId, clock.UtcNow);
+        if (recorder is not null)
+        {
+            var labels = names is null ? TeachingNames.Empty
+                : await names.ReadAsync(centerId, [], [oldTeacher, teacherId], [oldRoom, roomId], token);
+            var lines = new List<string>();
+            if (roomChanged) lines.Add($"Phòng: {labels.Room(oldRoom) ?? "—"} → {labels.Room(roomId) ?? "—"}.");
+            if (teacherChanged) lines.Add($"Giáo viên: {labels.Teacher(oldTeacher) ?? "—"} → {labels.Teacher(teacherId) ?? "—"}.");
+            // The time is unchanged, so no student gains a clash: no new times to check.
+            await recorder.RecordAsync(ScheduleChange.ForSession(ScheduleChangeKind.SessionReassigned, session,
+                null, null, oldTeacher, oldRoom, reason, actorUserId, clock.UtcNow),
+                clock.UtcNow, [], session.Id, clock.UtcNow, token, string.Join(Environment.NewLine, lines));
+        }
+        try { await store.SaveAsync(token); }
+        catch (TeachingPersistenceException ex) when (ex.IsScheduleConflict)
+        { return Result<SessionDto>.Failure(TeachingErrors.ScheduleConflict); }
+        catch (TeachingPersistenceException ex) when (ex.IsConcurrency)
+        { return Result<SessionDto>.Failure(TeachingErrors.ConcurrentChange); }
+        await guard.CommitAsync(token);
+        return Result<SessionDto>.Success(SessionDto.From(session));
+    }
+
     public Task<Result<IReadOnlyList<SessionDto>>> ListAsync(Guid centerId,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken token) =>
         ListAsync(centerId, fromUtc, toUtc, SessionFilter.None, token);

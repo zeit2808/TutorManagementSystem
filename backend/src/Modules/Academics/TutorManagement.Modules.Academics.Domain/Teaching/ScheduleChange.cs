@@ -13,7 +13,9 @@ public enum ScheduleChangeKind
     SeriesStopped = 5,
     SeriesReplaced = 6,
     /// <summary>The center enrolled a student who has a login; only that student is told.</summary>
-    StudentEnrolled = 7
+    StudentEnrolled = 7,
+    /// <summary>Same time, another room or teacher.</summary>
+    SessionReassigned = 8
 }
 
 /// <summary>
@@ -79,7 +81,8 @@ public sealed class ScheduleChange : Entity<Guid>
             OldRoomId = oldRoomId,
             AffectedSessionCount = 1
         };
-        if (kind is ScheduleChangeKind.SessionAdded or ScheduleChangeKind.SessionRescheduled or ScheduleChangeKind.MakeupScheduled)
+        if (kind is ScheduleChangeKind.SessionAdded or ScheduleChangeKind.SessionRescheduled or ScheduleChangeKind.MakeupScheduled
+            or ScheduleChangeKind.SessionReassigned)
         {
             change.NewStartUtc = session.StartUtc;
             change.NewEndUtc = session.EndUtc;
