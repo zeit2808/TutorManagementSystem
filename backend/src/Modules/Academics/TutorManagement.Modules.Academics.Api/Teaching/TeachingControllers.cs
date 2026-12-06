@@ -371,7 +371,8 @@ public sealed class TeachingSessionsController(SessionScheduler scheduler, Sched
     ScheduleChangeQueries changes, ITeachingStore store,
     IValidator<CreateSessionRequest> createValidator,
     IValidator<RescheduleSessionRequest> rescheduleValidator,
-    IValidator<SessionStatusChangeRequest> statusValidator) : TeachingControllerBase
+    IValidator<SessionStatusChangeRequest> statusValidator,
+    IValidator<ReassignSessionRequest> reassignValidator) : TeachingControllerBase
 {
     [Authorize(Policy = CenterAccessPolicyNames.Member), HttpGet]
     [ProducesResponseType<ApiResponse<List<SessionDto>>>(StatusCodes.Status200OK)]
@@ -408,6 +409,23 @@ public sealed class TeachingSessionsController(SessionScheduler scheduler, Sched
             request.RoomId, request.StartUtc, request.EndUtc, request.ExpectedVersion!.Value,
             request.Reason!, actorId == Guid.Empty ? null : actorId, token);
         return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value, "Session rescheduled.")) : Failure(result.Error);
+    }
+
+    /// <summary>
+    /// Same time, another room or teacher (teacher busy, room under maintenance); allowed until the session ends.
+    /// After attendance is taken only the room may change: the sheet records the teacher who actually taught.
+    /// </summary>
+    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("{sessionId:guid}/reassign"), Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<SessionDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Reassign(Guid centerId, Guid sessionId,
+        [FromBody] ReassignSessionRequest request, CancellationToken token)
+    {
+        var validation = await reassignValidator.ValidateAsync(request, token);
+        if (!validation.IsValid) return ValidationFailure(validation.Errors);
+        TryGetActor(out var actorId);
+        var result = await scheduler.ReassignAsync(centerId, sessionId, request.TeacherId, request.RoomId,
+            request.ExpectedVersion!.Value, request.Reason!, actorId == Guid.Empty ? null : actorId, token);
+        return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value, "Session reassigned.")) : Failure(result.Error);
     }
 
     [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("{sessionId:guid}/cancel"), Consumes("application/json")]

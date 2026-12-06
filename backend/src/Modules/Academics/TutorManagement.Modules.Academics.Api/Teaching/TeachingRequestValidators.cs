@@ -92,6 +92,18 @@ public sealed class TeachingVersionRequestValidator : AbstractValidator<Teaching
     public TeachingVersionRequestValidator() => RuleFor(x => x.ExpectedVersion).NotNull().GreaterThanOrEqualTo(0);
 }
 
+public sealed class ReassignSessionRequestValidator : AbstractValidator<ReassignSessionRequest>
+{
+    public ReassignSessionRequestValidator()
+    {
+        RuleFor(x => x.TeacherId).NotEmpty();
+        RuleFor(x => x.RoomId).NotEmpty();
+        RuleFor(x => x.ExpectedVersion).NotNull().GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Reason).Must(TeachingSession.IsValidReason)
+            .WithMessage("A reason of 1–500 characters is required.");
+    }
+}
+
 public sealed class RescheduleSessionRequestValidator : AbstractValidator<RescheduleSessionRequest>
 {
     public RescheduleSessionRequestValidator()

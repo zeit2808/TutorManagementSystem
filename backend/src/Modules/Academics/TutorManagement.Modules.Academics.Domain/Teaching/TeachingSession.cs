@@ -88,6 +88,20 @@ public sealed class TeachingSession : AggregateRoot<Guid>
         Version++;
     }
 
+    /// <summary>
+    /// Same time, another room or teacher: a teacher who cannot come, a room under maintenance. Unlike
+    /// <see cref="Reschedule(Guid, Guid, DateTimeOffset, DateTimeOffset, DateTimeOffset)"/> this is allowed until the
+    /// session ends, and the session is not marked as moved.
+    /// </summary>
+    public void Reassign(Guid teacherId, Guid roomId, DateTimeOffset now)
+    {
+        if (!IsActive || EndUtc <= now || teacherId == Guid.Empty || roomId == Guid.Empty)
+            throw new InvalidOperationException("Only active sessions that have not ended can change room or teacher.");
+        TeacherId = teacherId;
+        RoomId = roomId;
+        Version++;
+    }
+
     public void Cancel(DateTimeOffset now) => Cancel(now, SeriesStoppedReason, null);
 
     public void Cancel(DateTimeOffset now, string reason, Guid? actorUserId)

@@ -23,6 +23,7 @@ public static class DependencyInjection
         builder.Services.AddScoped<IValidator<EnrollStudentRequest>, EnrollStudentRequestValidator>();
         builder.Services.AddScoped<IValidator<CreateSessionRequest>, CreateSessionRequestValidator>();
         builder.Services.AddScoped<IValidator<RescheduleSessionRequest>, RescheduleSessionRequestValidator>();
+        builder.Services.AddScoped<IValidator<ReassignSessionRequest>, ReassignSessionRequestValidator>();
         builder.Services.AddScoped<IValidator<CreateScheduleSeriesRequest>, CreateScheduleSeriesRequestValidator>();
         builder.Services.AddScoped<IValidator<StopScheduleSeriesRequest>, StopScheduleSeriesRequestValidator>();
         builder.Services.AddScoped<IValidator<ReplaceScheduleSeriesRequest>, ReplaceScheduleSeriesRequestValidator>();

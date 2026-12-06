@@ -28,6 +28,8 @@ public sealed record CreateSessionRequest(Guid ClassId, Guid TeacherId, Guid Roo
 /// <summary>The reason is required and shown to students and staff (D7).</summary>
 public sealed record RescheduleSessionRequest(Guid TeacherId, Guid RoomId,
     DateTimeOffset StartUtc, DateTimeOffset EndUtc, int? ExpectedVersion, string? Reason = null);
+/// <summary>Same time, another room or teacher; allowed until the session ends. The reason is shown to students.</summary>
+public sealed record ReassignSessionRequest(Guid TeacherId, Guid RoomId, int? ExpectedVersion, string? Reason);
 /// <summary>Cancel a future session, or record that a started session did not take place (D6/D7).</summary>
 public sealed record SessionStatusChangeRequest(string? Reason, int? ExpectedVersion);
 /// <summary>TimeZoneId may be omitted; only Asia/Ho_Chi_Minh is accepted (D12).</summary>

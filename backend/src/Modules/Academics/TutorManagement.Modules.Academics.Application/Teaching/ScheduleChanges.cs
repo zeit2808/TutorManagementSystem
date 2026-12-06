@@ -83,7 +83,7 @@ public sealed class ScheduleChangeRecorder(IScheduleChangeStore store, IStudentT
 {
     public async Task RecordAsync(ScheduleChange change, DateTimeOffset rosterInstantUtc,
         IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> newTimes, Guid? excludeSessionId,
-        DateTimeOffset now, CancellationToken token)
+        DateTimeOffset now, CancellationToken token, string? detail = null)
     {
         var roster = await timetable.ListRosterAtAsync(change.CenterId, change.ClassId, rosterInstantUtc, token);
         var conflicts = await checker.ConflictCountsAsync(change.CenterId, change.ClassId, roster, newTimes,
@@ -101,7 +101,7 @@ public sealed class ScheduleChangeRecorder(IScheduleChangeStore store, IStudentT
         var outgoing = roster.Join(notices.Where(x => x.EmailQueued), x => x.StudentId, x => x.StudentId, (student, notice) =>
             new OutgoingEmail(emails[student.UserId!.Value],
                 Subject(change, center, label),
-                Body(change, student.FullName, center, label, notice.ConflictCount, store.StudentPortalUrl))).ToArray();
+                Body(change, student.FullName, center, label, notice.ConflictCount, store.StudentPortalUrl, detail))).ToArray();
         await store.QueueEmailsAsync(outgoing, token);
     }
 
@@ -130,6 +130,7 @@ public sealed class ScheduleChangeRecorder(IScheduleChangeStore store, IStudentT
         ScheduleChangeKind.StudentEnrolled => "thêm bạn vào",
         ScheduleChangeKind.SessionAdded => "thêm buổi học",
         ScheduleChangeKind.SessionRescheduled => "dời lịch một buổi học",
+        ScheduleChangeKind.SessionReassigned => "đổi phòng hoặc giáo viên một buổi học",
         ScheduleChangeKind.SessionCancelled => "huỷ một buổi học",
         ScheduleChangeKind.SessionNotHeld => "ghi nhận một buổi học không diễn ra",
         ScheduleChangeKind.MakeupScheduled => "xếp buổi học bù",
@@ -145,7 +146,7 @@ public sealed class ScheduleChangeRecorder(IScheduleChangeStore store, IStudentT
     }
 
     private static string Body(ScheduleChange change, string studentName, string center, ClassLabelRow? label,
-        int conflictCount, string? portalUrl)
+        int conflictCount, string? portalUrl, string? detail = null)
     {
         var body = new StringBuilder();
         body.AppendLine(CultureInfo.InvariantCulture, $"Chào {studentName},").AppendLine();
@@ -156,6 +157,7 @@ public sealed class ScheduleChangeRecorder(IScheduleChangeStore store, IStudentT
                 : string.Create(CultureInfo.InvariantCulture, $"Buổi học: {CenterTime.FormatSlot(oldStart, oldEnd)}."));
         else if (change.NewStartUtc is { } start && change.NewEndUtc is { } end)
             body.AppendLine(CultureInfo.InvariantCulture, $"Buổi học: {CenterTime.FormatSlot(start, end)}.");
+        if (!string.IsNullOrWhiteSpace(detail)) body.AppendLine(detail);
         if (change.Kind is ScheduleChangeKind.SeriesStopped or ScheduleChangeKind.SeriesReplaced)
         {
             body.AppendLine(CultureInfo.InvariantCulture, $"Số buổi bị ảnh hưởng: {change.AffectedSessionCount}.");
