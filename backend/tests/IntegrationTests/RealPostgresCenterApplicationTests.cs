@@ -165,6 +165,18 @@ public sealed partial class RealPostgresCenterApplicationTests
                 Assert.Equal(1L, reader.GetInt64(3));
             }
             Assert.Equal(1L, await CountEmailsAsync(connectionString, approvedEmail, "Đơn xin dùng % đã được duyệt"));
+            // One email after approval: it carries the owner invitation, no separate "Lời mời tham gia" message.
+            Assert.Equal(0L, await CountEmailsAsync(connectionString, approvedEmail, "Lời mời tham gia%"));
+            await using (var connection = new NpgsqlConnection(connectionString))
+            {
+                await connection.OpenAsync();
+                await using var body = new NpgsqlCommand("""
+                    SELECT body FROM iam.email_outbox_messages WHERE recipient = @r AND subject LIKE 'Đơn xin dùng % đã được duyệt'
+                    """, connection);
+                body.Parameters.AddWithValue("r", approvedEmail);
+                var text = (string)(await body.ExecuteScalarAsync())!;
+                Assert.Contains("Mã lời mời:", text, StringComparison.Ordinal);
+            }
 
             // 4. Reject with a reason: the applicant sees it on the status page and by email.
             using (await client.PostAsJsonAsync("/api/v1/center-applications", Form(rejectedEmail, "Bình Minh"))) { }

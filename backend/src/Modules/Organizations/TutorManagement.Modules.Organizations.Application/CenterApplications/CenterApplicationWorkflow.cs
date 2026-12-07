@@ -171,14 +171,19 @@ public sealed class CenterApplicationWorkflow(
         application.Approve(command.ReviewerUserId, center.Id, now);
         try
         {
-            await store.SaveAsync([CenterApplicationEmails.Approved(application, center.DisplayName)], token);
+            await store.SaveAsync([], token);
         }
         catch (OrganizationDuplicateException)
         {
             return Result<ApproveCenterApplicationResult>.Failure(CenterErrors.TaxCodeAlreadyExists);
         }
 
-        var invitation = await onboarding.InviteAsync(center.Id, application.Email, command.ReviewerUserId, token);
+        // The invitation email carries the approval, so the applicant gets one message with the link. Only when
+        // the invitation fails does the plain approval email go out.
+        var invitation = await onboarding.InviteAsync(center.Id, application.Email, command.ReviewerUserId, token,
+            application.ContactName);
+        if (!invitation.Sent)
+            await store.SaveAsync([CenterApplicationEmails.Approved(application, center.DisplayName)], token);
         var dto = CenterApplicationDto.From(application, now);
         await NameReviewersAsync([dto], token);
         return Result<ApproveCenterApplicationResult>.Success(new ApproveCenterApplicationResult

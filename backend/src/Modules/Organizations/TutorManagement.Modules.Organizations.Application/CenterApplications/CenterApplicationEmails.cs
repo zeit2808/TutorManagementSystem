@@ -40,11 +40,15 @@ public static class CenterApplicationEmails
         $"Xem trạng thái đơn tại link riêng mới dưới đây (link cũ không còn dùng được):{Nl}{Nl}" +
         Link(url, statusToken));
 
+    /// <summary>
+    /// Sent only when the owner invitation could not go out with the approval; normally the invitation email
+    /// itself tells the applicant the center was approved.
+    /// </summary>
     public static ApplicationEmail Approved(CenterApplication x, string centerName) => new(x.Email,
         $"Đơn xin dùng {AppName} đã được duyệt",
         $"Chào {x.ContactName},{Nl}{Nl}" +
-        $"Trung tâm \"{centerName}\" đã được duyệt. Bạn sẽ nhận thêm một email mời làm chủ trung tâm, " +
-        "trong đó có link để tạo tài khoản (hoặc nhận lời mời bằng tài khoản đang có). Link mời có hạn 48 giờ.");
+        $"Trung tâm \"{centerName}\" đã được duyệt. Nhân viên sẽ liên hệ và gửi riêng lời mời làm chủ trung tâm, " +
+        "trong đó có link để tạo tài khoản (hoặc nhận lời mời bằng tài khoản đang có).");
 
     public static ApplicationEmail Rejected(CenterApplication x) => new(x.Email,
         $"Đơn xin dùng {AppName} chưa được chấp nhận",
