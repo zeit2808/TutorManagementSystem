@@ -23,10 +23,10 @@ public sealed class CenterOwnerOnboarding(
     }
 
     public async Task<CenterOwnerInvitationOutcome> InviteAsync(Guid centerId, string email, Guid invitedByUserId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? approvedApplicantName = null)
     {
-        var result = await invite.HandleAsync(new InviteCenterOwnerCommand(centerId, email, invitedByUserId),
-            cancellationToken);
+        var result = await invite.HandleAsync(
+            new InviteCenterOwnerCommand(centerId, email, invitedByUserId, approvedApplicantName), cancellationToken);
         return result.IsSuccess
             ? new CenterOwnerInvitationOutcome(true, result.Value.ExpiresAtUtc, null)
             : new CenterOwnerInvitationOutcome(false, null, Problem(result.Error));

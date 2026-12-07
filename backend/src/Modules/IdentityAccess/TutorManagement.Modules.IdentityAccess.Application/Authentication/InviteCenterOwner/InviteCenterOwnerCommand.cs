@@ -8,8 +8,9 @@ using TutorManagement.SharedKernel.Primitives;
 
 namespace TutorManagement.Modules.IdentityAccess.Application.Authentication.InviteCenterOwner;
 
-public sealed record InviteCenterOwnerCommand(Guid CenterId, string Email, Guid InvitedByUserId)
-    : ICommand<CenterInvitationResult>;
+/// <param name="ApprovedApplicantName">Set when the invitation follows an approved center application.</param>
+public sealed record InviteCenterOwnerCommand(Guid CenterId, string Email, Guid InvitedByUserId,
+    string? ApprovedApplicantName = null) : ICommand<CenterInvitationResult>;
 
 public sealed class CenterInvitationResult
 {
@@ -99,7 +100,7 @@ public sealed class InviteCenterOwnerCommandHandler(
         await outboxRepository.AddAsync(
             CenterInvitationMessageFactory.Create(
                 invitation, center.DisplayName, issuedToken.Value, existing is not null, nowUtc,
-                links?.InvitationUrl(issuedToken.Value)),
+                links?.InvitationUrl(issuedToken.Value), command.ApprovedApplicantName),
             cancellationToken);
 
         try
