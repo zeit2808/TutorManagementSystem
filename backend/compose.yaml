@@ -33,7 +33,7 @@ services:
 
   # Logs, traces and metrics (A3). Its UI is never published to the internet: bound to localhost in both files.
   seq:
-    image: datalust/seq:2026.1.17526
+    image: datalust/seq:2026.2.17775
     environment:
       ACCEPT_EULA: "Y"
     volumes:
