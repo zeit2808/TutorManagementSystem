@@ -45,6 +45,51 @@ public sealed class CenterInvitationFlowTests
     }
 
     [Fact]
+    public async Task Inviting_the_owner_again_sends_the_expired_invitation_instead_of_adding_one()
+    {
+        var expired = CenterInvitation.CreateOwner(CenterId, "owner@example.com", "OWNER@EXAMPLE.COM",
+            "OLD_HASH", NowUtc.AddMinutes(-1), NowUtc.AddDays(-3), AdminId);
+        var invitations = new InvitationRepository(expired);
+        var outbox = new OutboxRepository();
+        var handler = new InviteCenterOwnerCommandHandler(
+            new CenterReader(isApproved: true),
+            new PlatformAdminReader(isActive: true),
+            new UserRepository(),
+            invitations,
+            outbox,
+            new OneTimeTokenService(),
+            new UnitOfWork(),
+            new Clock());
+
+        var result = await handler.HandleAsync(
+            new InviteCenterOwnerCommand(CenterId, "Owner@Example.com", AdminId),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expired.Id, result.Value.InvitationId);
+        var invitation = Assert.Single(invitations.Items);
+        Assert.Equal("HASHED_INVITATION_TOKEN", invitation.TokenHash);
+        Assert.Equal(NowUtc.AddHours(48), invitation.ExpiresAtUtc);
+        Assert.Single(outbox.Items);
+    }
+
+    [Fact]
+    public void Reissuing_changes_a_member_role_but_never_turns_an_owner_invitation_into_a_member_one()
+    {
+        var member = CenterInvitation.CreateMember(CenterId, "t@example.com", "T@EXAMPLE.COM",
+            CenterMemberRole.Teacher, "OLD", NowUtc.AddMinutes(-1), NowUtc.AddDays(-3), AdminId);
+        member.Reissue("NEW", NowUtc.AddHours(48), CenterMemberRole.Staff);
+        Assert.Equal(CenterMemberRole.Staff, member.Role);
+        Assert.Throws<ArgumentException>(() => member.Reissue("NEWER", NowUtc.AddHours(48), CenterMemberRole.CenterOwner));
+
+        var owner = CenterInvitation.CreateOwner(CenterId, "o@example.com", "O@EXAMPLE.COM", "OLD",
+            NowUtc.AddMinutes(-1), NowUtc.AddDays(-3), AdminId);
+        Assert.Throws<ArgumentException>(() => owner.Reissue("NEW", NowUtc.AddHours(48), CenterMemberRole.Teacher));
+        owner.Reissue("NEW", NowUtc.AddHours(48), CenterMemberRole.CenterOwner);
+        Assert.Equal(CenterMemberRole.CenterOwner, owner.Role);
+    }
+
+    [Fact]
     public async Task Deleted_or_revoked_admin_cannot_queue_an_invitation()
     {
         var invitations = new InvitationRepository();
@@ -249,6 +294,14 @@ public sealed class CenterInvitationFlowTests
             Guid centerId, string email, DateTimeOffset now, CancellationToken token) =>
             Task.FromResult(Items.Any(item =>
                 item.CenterId == centerId && item.NormalizedEmail == email && item.IsActiveAt(now)));
+        public Task<CenterInvitation?> FindLatestOpenAsync(
+            Guid centerId, string email, bool ownerInvitation, CancellationToken token) =>
+            Task.FromResult(Items
+                .Where(item => item.CenterId == centerId && item.NormalizedEmail == email &&
+                    item.AcceptedAtUtc is null && item.RevokedAtUtc is null &&
+                    (item.Role == CenterMemberRole.CenterOwner) == ownerInvitation)
+                .OrderByDescending(item => item.CreatedAtUtc)
+                .FirstOrDefault());
         public Task AddAsync(CenterInvitation invitation, CancellationToken token)
         {
             Items.Add(invitation);

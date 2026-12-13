@@ -1,4 +1,5 @@
 using TutorManagement.Infrastructure.Scheduling;
+using TutorManagement.Modules.Academics.Infrastructure.Persistence;
 using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.IdentityAccess.Infrastructure.Persistence;
 
@@ -76,4 +77,28 @@ public sealed class SecurityAuditRetentionJob(SecurityAuditRetentionProcessor re
     /// <summary>A full batch means more rows are waiting: come back in a minute instead of tomorrow.</summary>
     public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken) =>
         await retention.DeleteExpiredBatchAsync(cancellationToken) >= FullBatch ? TimeSpan.FromMinutes(1) : null;
+}
+
+/// <summary>
+/// Deletes revoked or expired center invitations, sent emails and spent email codes after <c>LinkRetention:Days</c>.
+/// </summary>
+public sealed class InvitationRetentionJob(InvitationRetentionProcessor retention) : IScheduledJob
+{
+    public const string Name = "identity.invitation-retention";
+
+    public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken) =>
+        await retention.DeleteExpiredBatchAsync(cancellationToken) >= InvitationRetentionProcessor.BatchSize
+            ? TimeSpan.FromMinutes(1)
+            : null;
+}
+
+/// <summary>Deletes dead student activation links and unused class invite links after <c>LinkRetention:Days</c>.</summary>
+public sealed class StudentLinkRetentionJob(StudentLinkRetentionProcessor retention) : IScheduledJob
+{
+    public const string Name = "academics.link-retention";
+
+    public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken) =>
+        await retention.DeleteExpiredBatchAsync(cancellationToken) >= StudentLinkRetentionProcessor.BatchSize
+            ? TimeSpan.FromMinutes(1)
+            : null;
 }

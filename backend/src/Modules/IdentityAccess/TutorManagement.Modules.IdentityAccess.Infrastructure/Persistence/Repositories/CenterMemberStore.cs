@@ -32,23 +32,6 @@ public sealed class CenterMemberStore(IdentityDbContext dbContext) : ICenterMemb
             .ToArray();
     }
 
-    public async Task<IReadOnlyList<MemberInvitationDto>> ListPendingInvitationsAsync(Guid centerId,
-        DateTimeOffset nowUtc, CancellationToken token)
-    {
-        var rows = await dbContext.CenterInvitations.AsNoTracking()
-            .Where(x => x.CenterId == centerId && x.AcceptedAtUtc == null && x.RevokedAtUtc == null &&
-                x.ExpiresAtUtc > nowUtc)
-            .OrderByDescending(x => x.CreatedAtUtc)
-            .Select(x => new
-            {
-                x.Id, x.Email, x.Role, x.CreatedAtUtc, x.ExpiresAtUtc,
-                AccountExists = dbContext.Users.Any(user => user.NormalizedEmail == x.NormalizedEmail)
-            })
-            .ToListAsync(token);
-        return rows.Select(x => new MemberInvitationDto(x.Id, x.Email, x.Role.ToString(), x.CreatedAtUtc,
-            x.ExpiresAtUtc, x.AccountExists)).ToArray();
-    }
-
     public async Task<IReadOnlyList<MemberInvitationDto>> ListOpenInvitationsAsync(Guid centerId,
         CancellationToken token)
     {

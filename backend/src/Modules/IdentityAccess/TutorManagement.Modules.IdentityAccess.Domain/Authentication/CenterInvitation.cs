@@ -102,13 +102,25 @@ public sealed class CenterInvitation : Entity<Guid>
 
     /// <summary>
     /// Sends the same invitation again with a fresh link: the old link stops working and the expiry restarts.
+    /// Inviting the same email again reuses an expired invitation this way instead of adding a row, and may
+    /// change the member role; an owner invitation stays an owner invitation.
     /// </summary>
-    public void Reissue(string tokenHash, DateTimeOffset expiresAtUtc)
+    public void Reissue(string tokenHash, DateTimeOffset expiresAtUtc, CenterMemberRole? role = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenHash);
         if (AcceptedAtUtc.HasValue || RevokedAtUtc.HasValue)
         {
             throw new InvalidOperationException("Only an open invitation can be sent again.");
+        }
+
+        if (role is { } newRole && newRole != Role)
+        {
+            if (Role == CenterMemberRole.CenterOwner || !CenterMembership.IsAssignableByOwner(newRole))
+            {
+                throw new ArgumentException("Only a member invitation can change to another member role.", nameof(role));
+            }
+
+            Role = newRole;
         }
 
         TokenHash = tokenHash;

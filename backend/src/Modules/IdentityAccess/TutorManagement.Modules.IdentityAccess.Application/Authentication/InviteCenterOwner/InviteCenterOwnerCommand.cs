@@ -87,16 +87,26 @@ public sealed class InviteCenterOwnerCommandHandler(
         }
 
         var issuedToken = oneTimeTokenService.Create();
-        var invitation = CenterInvitation.CreateOwner(
-            command.CenterId,
-            command.Email,
-            normalizedEmail,
-            issuedToken.Hash,
-            nowUtc.Add(InvitationLifetime),
-            nowUtc,
-            command.InvitedByUserId);
+        // An expired owner invitation for this email is sent again rather than left behind next to a new one.
+        var invitation = await invitationRepository.FindLatestOpenAsync(
+            command.CenterId, normalizedEmail, true, cancellationToken);
+        if (invitation is not null)
+        {
+            invitation.Reissue(issuedToken.Hash, nowUtc.Add(InvitationLifetime));
+        }
+        else
+        {
+            invitation = CenterInvitation.CreateOwner(
+                command.CenterId,
+                command.Email,
+                normalizedEmail,
+                issuedToken.Hash,
+                nowUtc.Add(InvitationLifetime),
+                nowUtc,
+                command.InvitedByUserId);
+            await invitationRepository.AddAsync(invitation, cancellationToken);
+        }
 
-        await invitationRepository.AddAsync(invitation, cancellationToken);
         await outboxRepository.AddAsync(
             CenterInvitationMessageFactory.Create(
                 invitation, center.DisplayName, issuedToken.Value, existing is not null, nowUtc,
