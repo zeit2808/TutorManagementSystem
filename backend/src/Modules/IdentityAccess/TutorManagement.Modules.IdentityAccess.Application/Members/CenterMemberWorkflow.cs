@@ -39,8 +39,6 @@ public interface ICenterMemberStore
     Task<CenterMembership?> FindMembershipByIdAsync(Guid centerId, Guid membershipId, CancellationToken token);
     Task<bool> IsActiveOwnerOfAnyCenterAsync(Guid userId, CancellationToken token);
     Task<IReadOnlyList<CenterMemberDto>> ListMembersAsync(Guid centerId, CancellationToken token);
-    Task<IReadOnlyList<MemberInvitationDto>> ListPendingInvitationsAsync(Guid centerId, DateTimeOffset nowUtc,
-        CancellationToken token);
     Task<CenterInvitation?> FindInvitationAsync(Guid centerId, Guid invitationId, CancellationToken token);
     /// <summary>Invitations not yet accepted or revoked, including expired ones that can be sent again.</summary>
     Task<IReadOnlyList<MemberInvitationDto>> ListOpenInvitationsAsync(Guid centerId, CancellationToken token);
@@ -68,8 +66,12 @@ public sealed class CenterMemberWorkflow(
     public Task<IReadOnlyList<CenterMemberDto>> ListAsync(Guid centerId, CancellationToken token) =>
         store.ListMembersAsync(centerId, token);
 
+    /// <summary>
+    /// Open invitations, expired ones included: the owner sends an expired one again or revokes it, instead of
+    /// it vanishing from the list and a new invitation adding another row.
+    /// </summary>
     public Task<IReadOnlyList<MemberInvitationDto>> ListInvitationsAsync(Guid centerId, CancellationToken token) =>
-        store.ListPendingInvitationsAsync(centerId, clock.UtcNow, token);
+        store.ListOpenInvitationsAsync(centerId, token);
 
     public async Task<Result<MemberInvitationDto>> InviteAsync(Guid centerId, Guid actorId, string email,
         string role, CancellationToken token)
@@ -96,9 +98,18 @@ public sealed class CenterMemberWorkflow(
             return Result<MemberInvitationDto>.Failure(IdentityErrors.ActiveInvitationAlreadyExists);
 
         var issued = tokens.Create();
-        var invitation = CenterInvitation.CreateMember(centerId, email, normalizedEmail, memberRole, issued.Hash,
-            now.Add(InvitationLifetime), now, actorId);
-        await invitations.AddAsync(invitation, token);
+        // An expired invitation for this email is sent again (with the role chosen now) rather than left behind.
+        var invitation = await invitations.FindLatestOpenAsync(centerId, normalizedEmail, false, token);
+        if (invitation is not null)
+        {
+            invitation.Reissue(issued.Hash, now.Add(InvitationLifetime), memberRole);
+        }
+        else
+        {
+            invitation = CenterInvitation.CreateMember(centerId, email, normalizedEmail, memberRole, issued.Hash,
+                now.Add(InvitationLifetime), now, actorId);
+            await invitations.AddAsync(invitation, token);
+        }
         await outbox.AddAsync(CenterInvitationMessageFactory.Create(invitation, center.DisplayName, issued.Value,
             existing is not null, now, links?.InvitationUrl(issued.Value)), token);
         try { await unitOfWork.SaveChangesAsync(token); }
@@ -115,7 +126,9 @@ public sealed class CenterMemberWorkflow(
         if (!await IsOwnerAsync(centerId, actorId, token)) return Result<MemberInvitationDto>.Failure(MemberErrors.OwnerOnly);
         var invitation = await store.FindInvitationAsync(centerId, invitationId, token);
         var now = clock.UtcNow;
-        if (invitation is null || invitation.Role == CenterMemberRole.CenterOwner || !invitation.IsActiveAt(now))
+        // Expired invitations can be revoked too: that takes them off the list.
+        if (invitation is null || invitation.Role == CenterMemberRole.CenterOwner ||
+            invitation.AcceptedAtUtc.HasValue || invitation.RevokedAtUtc.HasValue)
             return Result<MemberInvitationDto>.Failure(MemberErrors.InvitationNotFound);
         invitation.Revoke(now, "Revoked by center owner");
         await unitOfWork.SaveChangesAsync(token);

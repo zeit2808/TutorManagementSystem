@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using TutorManagement.Application.Abstractions.Messaging;
+using TutorManagement.Infrastructure.Scheduling;
 using TutorManagement.Modules.IdentityAccess.Application.Authentication;
 using TutorManagement.Modules.IdentityAccess.Application.Authentication.Abstractions;
 using TutorManagement.Modules.IdentityAccess.Application.Authentication.Login;
@@ -120,6 +121,10 @@ public static class DependencyInjection
             throw new InvalidOperationException("SecurityAudit:RetentionDays must be between 1 and 3650.");
         services.AddScoped(serviceProvider => new SecurityAuditRetentionProcessor(
             serviceProvider.GetRequiredService<IdentityDbContext>(), auditRetentionDays));
+        var linkRetentionDays = LinkRetention.EnsureValid(
+            configuration.GetValue(LinkRetention.SettingKey, LinkRetention.DefaultDays));
+        services.AddScoped(serviceProvider => new InvitationRetentionProcessor(
+            serviceProvider.GetRequiredService<IdentityDbContext>(), linkRetentionDays));
         return services;
     }
 

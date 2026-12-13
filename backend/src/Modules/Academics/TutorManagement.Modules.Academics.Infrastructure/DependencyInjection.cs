@@ -68,4 +68,19 @@ public static class DependencyInjection
 
         return services;
     }
+
+    /// <summary>For the Worker: only what the link retention job needs.</summary>
+    public static IServiceCollection AddAcademicsLinkRetention(
+        this IServiceCollection services,
+        string connectionString,
+        int retentionDays)
+    {
+        services.AddDbContext<AcademicsDbContext>(options =>
+            options.UseNpgsql(
+                connectionString,
+                npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", AcademicsDbContext.Schema)));
+        services.AddScoped(provider => new StudentLinkRetentionProcessor(
+            provider.GetRequiredService<AcademicsDbContext>(), retentionDays));
+        return services;
+    }
 }

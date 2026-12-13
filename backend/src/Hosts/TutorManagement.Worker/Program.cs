@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TutorManagement.Infrastructure;
 using TutorManagement.Infrastructure.Persistence;
 using TutorManagement.Infrastructure.Scheduling;
+using TutorManagement.Modules.Academics.Infrastructure;
 using TutorManagement.Modules.Finance.Infrastructure;
 using TutorManagement.Modules.IdentityAccess.Infrastructure;
 using TutorManagement.Worker;
@@ -25,6 +26,8 @@ var connectionString = DatabaseConnectionPool.Tune(
 builder.Services.AddSharedInfrastructure();
 builder.Services.AddIdentityAccessEmailWorker(connectionString, builder.Configuration);
 builder.Services.AddFinanceReminders(connectionString);
+builder.Services.AddAcademicsLinkRetention(connectionString, LinkRetention.EnsureValid(
+    builder.Configuration.GetValue(LinkRetention.SettingKey, LinkRetention.DefaultDays)));
 builder.Services.AddFinancePaymentPulling();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddOptions<WorkerHeartbeatOptions>()
@@ -38,6 +41,8 @@ builder.Services.AddHostedService<Worker>();
 builder.Services.AddOpsPersistence(connectionString);
 builder.Services.AddScheduledJob<TuitionRemindersJob>(TuitionRemindersJob.Name, TimeSpan.FromHours(1));
 builder.Services.AddScheduledJob<SecurityAuditRetentionJob>(SecurityAuditRetentionJob.Name, TimeSpan.FromDays(1));
+builder.Services.AddScheduledJob<InvitationRetentionJob>(InvitationRetentionJob.Name, TimeSpan.FromDays(1));
+builder.Services.AddScheduledJob<StudentLinkRetentionJob>(StudentLinkRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddHostedService<SchedulerWorker>();
 builder.Services.AddHostedService<PaymentWorker>();
 builder.Services.AddHostedService<PaymentOpsWorker>();

@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\BuildingBlocks\TutorManagement.Observability\TutorManagement.Observability.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\TutorManagement.Infrastructure\TutorManagement.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\IdentityAccess\TutorManagement.Modules.IdentityAccess.Infrastructure\TutorManagement.Modules.IdentityAccess.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Academics\TutorManagement.Modules.Academics.Infrastructure\TutorManagement.Modules.Academics.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Finance\TutorManagement.Modules.Finance.Infrastructure\TutorManagement.Modules.Finance.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
