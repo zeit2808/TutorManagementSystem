@@ -24,7 +24,8 @@ public abstract class StudentAccessControllerBase : TeachingControllerBase
             error == StudentLinkErrors.MergeSharedAttendance || error == ClassRegistrationErrors.AlreadyEnrolled ||
             error == ClassRegistrationErrors.ConcurrentChange) return Conflict(response);
         if (error == StudentLinkErrors.ActivationInvalid || error == StudentLinkErrors.InviteInvalid ||
-            error == StudentLinkErrors.WrongCode || error == StudentLinkErrors.UseActivationLink ||
+            error == StudentLinkErrors.WrongCode || error == StudentLinkErrors.CodeExpired ||
+            error == StudentLinkErrors.UseActivationLink ||
             error == StudentLinkErrors.ProfileUnavailable || error == StudentLinkErrors.NotLinked ||
             error == StudentLinkErrors.MergeInvalid || error == ClassRegistrationErrors.Full ||
             error == ClassRegistrationErrors.StudentArchived) return UnprocessableEntity(response);
@@ -118,8 +119,9 @@ public sealed class StudentAccessController(StudentAccessWorkflow workflow) : St
         CancellationToken token)
     {
         if (!TryGetActor(out var actorId)) return InvalidIdentity();
+        var codeMinutes = request.CodeMinutes ?? 5;
         var result = await workflow.CreateInviteAsync(centerId, classId, request.ValidDays ?? 7, request.MaxUses,
-            actorId, token);
+            codeMinutes == 0 ? null : codeMinutes, actorId, token);
         return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, HttpContext.ToApiResponse(result.Value))
             : LinkFailure(result.Error);
     }

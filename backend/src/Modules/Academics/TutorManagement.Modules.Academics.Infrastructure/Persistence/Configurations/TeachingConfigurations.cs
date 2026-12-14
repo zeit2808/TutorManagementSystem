@@ -476,7 +476,10 @@ public sealed class ClassInviteLinkConfiguration : IEntityTypeConfiguration<Clas
     public void Configure(EntityTypeBuilder<ClassInviteLink> builder)
     {
         builder.ToTable("class_invite_links", t =>
-            t.HasCheckConstraint("ck_class_invite_links_uses", "use_count >= 0 AND (max_uses IS NULL OR max_uses > 0)"));
+        {
+            t.HasCheckConstraint("ck_class_invite_links_uses", "use_count >= 0 AND (max_uses IS NULL OR max_uses > 0)");
+            t.HasCheckConstraint("ck_class_invite_links_code_minutes", "code_minutes IS NULL OR code_minutes IN (5, 30)");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.CenterId).HasColumnName("center_id");
@@ -485,6 +488,8 @@ public sealed class ClassInviteLinkConfiguration : IEntityTypeConfiguration<Clas
         builder.Property(x => x.Code).HasColumnName("code").HasMaxLength(ClassInviteLink.CodeLength).IsRequired();
         builder.Property(x => x.ExpiresAtUtc).HasColumnName("expires_at_utc");
         builder.Property(x => x.MaxUses).HasColumnName("max_uses");
+        builder.Property(x => x.CodeMinutes).HasColumnName("code_minutes");
+        builder.Property(x => x.CodeExpiresAtUtc).HasColumnName("code_expires_at_utc");
         builder.Property(x => x.UseCount).HasColumnName("use_count");
         builder.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");

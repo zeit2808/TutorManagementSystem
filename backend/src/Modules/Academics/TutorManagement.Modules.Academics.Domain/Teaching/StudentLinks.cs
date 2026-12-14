@@ -68,7 +68,9 @@ public sealed class StudentActivationLink : Entity<Guid>
 
 /// <summary>
 /// M3: a shareable link for one class plus a short code. A student login with the right code joins the class at
-/// once (pre-approved by the center). The center can see, revoke and re-code it.
+/// once (pre-approved by the center). The center can see, revoke and re-code it. A class keeps one live link: making
+/// a new one revokes the others. The code can live much shorter than the link (5 or 30 minutes): read out in class,
+/// it stops working before it can travel far; "Mã mới" issues a fresh code with a fresh window.
 /// </summary>
 public sealed class ClassInviteLink : Entity<Guid>
 {
@@ -76,20 +78,23 @@ public sealed class ClassInviteLink : Entity<Guid>
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
     public static readonly int[] AllowedValidDays = [1, 7, 30];
+    /// <summary>Code lifetimes the center can pick; null (not listed) means the code lasts as long as the link.</summary>
+    public static readonly int[] AllowedCodeMinutes = [5, 30];
 
     private ClassInviteLink() : base(Guid.Empty) { }
 
     private ClassInviteLink(Guid centerId, Guid classId, string token, string code, DateTimeOffset expiresAtUtc,
-        int? maxUses, Guid createdByUserId, DateTimeOffset now) : base(Guid.NewGuid())
+        int? maxUses, int? codeMinutes, Guid createdByUserId, DateTimeOffset now) : base(Guid.NewGuid())
     {
         CenterId = centerId;
         ClassId = classId;
         Token = token;
-        Code = code;
         ExpiresAtUtc = expiresAtUtc;
         MaxUses = maxUses;
+        CodeMinutes = codeMinutes;
         CreatedByUserId = createdByUserId;
         CreatedAtUtc = now;
+        SetCode(code, now);
     }
 
     public Guid CenterId { get; private set; }
@@ -99,6 +104,10 @@ public sealed class ClassInviteLink : Entity<Guid>
     public string Code { get; private set; } = string.Empty;
     public DateTimeOffset ExpiresAtUtc { get; private set; }
     public int? MaxUses { get; private set; }
+    /// <summary>How long each code lives after it is issued; null: as long as the link.</summary>
+    public int? CodeMinutes { get; private set; }
+    /// <summary>When the current code stops working (never later than the link); null: with the link.</summary>
+    public DateTimeOffset? CodeExpiresAtUtc { get; private set; }
     public int UseCount { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -106,17 +115,21 @@ public sealed class ClassInviteLink : Entity<Guid>
     public int Version { get; private set; }
 
     public static ClassInviteLink Create(Guid centerId, Guid classId, string token, string code, int validDays,
-        int? maxUses, Guid createdByUserId, DateTimeOffset now)
+        int? maxUses, Guid createdByUserId, DateTimeOffset now, int? codeMinutes = null)
     {
         if (centerId == Guid.Empty || classId == Guid.Empty || createdByUserId == Guid.Empty ||
             string.IsNullOrWhiteSpace(token) || token.Length > 64 || code.Length != CodeLength ||
-            !AllowedValidDays.Contains(validDays) || maxUses is < 1 or > 500)
+            !AllowedValidDays.Contains(validDays) || maxUses is < 1 or > 500 ||
+            (codeMinutes is { } minutes && !AllowedCodeMinutes.Contains(minutes)))
             throw new ArgumentException("Class invite details are invalid.");
-        return new(centerId, classId, token, code, now.AddDays(validDays), maxUses, createdByUserId, now);
+        return new(centerId, classId, token, code, now.AddDays(validDays), maxUses, codeMinutes, createdByUserId, now);
     }
 
     public bool IsActiveAt(DateTimeOffset now) =>
         RevokedAtUtc is null && ExpiresAtUtc > now && (MaxUses is null || UseCount < MaxUses);
+
+    /// <summary>The current code still opens the link (the link itself must be active too).</summary>
+    public bool IsCodeLiveAt(DateTimeOffset now) => CodeExpiresAtUtc is null || CodeExpiresAtUtc > now;
 
     public bool Matches(string? code) =>
         code is not null && string.Equals(NormalizeCode(code), Code, StringComparison.Ordinal);
@@ -130,11 +143,24 @@ public sealed class ClassInviteLink : Entity<Guid>
         Version++;
     }
 
-    public void Recode(string code)
+    /// <summary>"Mã mới": the old code stops working at once and the new one gets a full window.</summary>
+    public void Recode(string code, DateTimeOffset now)
     {
         if (code.Length != CodeLength) throw new ArgumentException("Invalid code.", nameof(code));
-        Code = code;
+        SetCode(code, now);
         Version++;
+    }
+
+    private void SetCode(string code, DateTimeOffset now)
+    {
+        Code = code;
+        if (CodeMinutes is not { } minutes)
+        {
+            CodeExpiresAtUtc = null;
+            return;
+        }
+        var end = now.AddMinutes(minutes);
+        CodeExpiresAtUtc = end < ExpiresAtUtc ? end : ExpiresAtUtc;
     }
 
     public void Revoke(DateTimeOffset now)

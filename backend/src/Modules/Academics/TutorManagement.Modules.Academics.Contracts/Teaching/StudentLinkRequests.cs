@@ -1,7 +1,10 @@
 namespace TutorManagement.Modules.Academics.Contracts.Teaching;
 
-/// <summary>M3: validDays is 1, 7 (default) or 30; maxUses is optional (1–500).</summary>
-public sealed record CreateClassInviteRequest(int? ValidDays = null, int? MaxUses = null);
+/// <summary>
+/// M3: validDays is 1, 7 (default) or 30; maxUses is optional (1–500). codeMinutes is how long each code works:
+/// 5 (default) or 30, or 0 for as long as the link. Creating a link revokes the class's other live links.
+/// </summary>
+public sealed record CreateClassInviteRequest(int? ValidDays = null, int? MaxUses = null, int? CodeMinutes = null);
 /// <summary>Merge sourceStudentId into the profile in the URL (the target keeps its code).</summary>
 public sealed record MergeStudentRequest(Guid SourceStudentId);
 /// <summary>

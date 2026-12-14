@@ -89,8 +89,8 @@ public sealed class RealPostgresStudentAccessTests
             await using (var db = new AcademicsDbContext(options))
             {
                 Assert.Equal(StudentLinkErrors.InvalidInvite,
-                    (await Access(db).CreateInviteAsync(center.Id, t9b.Id, 3, null, owner.Id, default)).Error);
-                invite = (await Access(db).CreateInviteAsync(center.Id, t9b.Id, 7, 10, owner.Id, default)).Value;
+                    (await Access(db).CreateInviteAsync(center.Id, t9b.Id, 3, null, null, owner.Id, default)).Error);
+                invite = (await Access(db).CreateInviteAsync(center.Id, t9b.Id, 7, 10, null, owner.Id, default)).Value;
                 Assert.Equal(6, invite.Code.Length);
                 Assert.Equal(t0.AddDays(7), invite.ExpiresAtUtc);
             }
@@ -257,7 +257,7 @@ public sealed class RealPostgresStudentAccessTests
             // ---- A full class: the right code does not create a profile or use up the link ----
             await using (var db = new AcademicsDbContext(options))
             {
-                var tinyInvite = (await Access(db).CreateInviteAsync(center.Id, tiny.Id, 1, null, owner.Id, default)).Value;
+                var tinyInvite = (await Access(db).CreateInviteAsync(center.Id, tiny.Id, 1, null, null, owner.Id, default)).Value;
                 var (full, _) = await Join(db).JoinAsync(tinyInvite.Token, nam.Id, tinyInvite.Code, null, null, null,
                     false, false, default);
                 Assert.Equal(ClassRegistrationErrors.Full, full.Error);
@@ -265,6 +265,56 @@ public sealed class RealPostgresStudentAccessTests
                 Assert.False(revoked.IsActive);
                 Assert.Equal(StudentLinkErrors.InviteInvalid,
                     (await Join(db).PreviewInviteAsync(tinyInvite.Token, nam.Id, default)).Error);
+            }
+
+            // ---- One live link per class, and a code that lives minutes, not days ----
+            ClassInviteDto first, second;
+            await using (var db = new AcademicsDbContext(options))
+            {
+                Assert.Equal(StudentLinkErrors.InvalidInvite,
+                    (await Access(db).CreateInviteAsync(center.Id, t9a.Id, 7, null, 10, owner.Id, default)).Error);
+                first = (await Access(db).CreateInviteAsync(center.Id, t9a.Id, 7, null, 5, owner.Id, default)).Value;
+                Assert.Equal(5, first.CodeMinutes);
+                Assert.Equal(t0.AddMinutes(5), first.CodeExpiresAtUtc);
+                Assert.True(first.IsCodeLive);
+            }
+            await using (var db = new AcademicsDbContext(options))
+            {
+                second = (await Access(db).CreateInviteAsync(center.Id, t9a.Id, 1, null, 30, owner.Id, default)).Value;
+                var live = (await Access(db).ListInvitesAsync(center.Id, t9a.Id, default)).Value.Where(x => x.IsActive);
+                Assert.Equal([second.Id], live.Select(x => x.Id));
+                Assert.Equal(StudentLinkErrors.InviteInvalid,
+                    (await Join(db).PreviewInviteAsync(first.Token, stranger.Id, default)).Error);
+            }
+            clock.UtcNow = t0.AddMinutes(31);
+            try
+            {
+                // The right code, too late: refused every time, and never counted as a guess (no lock-out).
+                for (var i = 0; i < ClassInviteLink.MaxFailedAttempts + 1; i++)
+                {
+                    await using var db = new AcademicsDbContext(options);
+                    var (late, _) = await Join(db).JoinAsync(second.Token, stranger.Id, second.Code, "Người Lạ",
+                        "Phụ Huynh", "0912000099", false, false, default);
+                    Assert.Equal(StudentLinkErrors.CodeExpired, late.Error);
+                }
+                ClassInviteDto renewed;
+                await using (var db = new AcademicsDbContext(options))
+                {
+                    renewed = (await Access(db).RecodeInviteAsync(center.Id, second.Id, default)).Value;
+                    Assert.NotEqual(second.Code, renewed.Code);
+                    Assert.Equal(t0.AddMinutes(61), renewed.CodeExpiresAtUtc);
+                    Assert.True(renewed.IsCodeLive);
+                }
+                await using (var db = new AcademicsDbContext(options))
+                {
+                    var (joined, _) = await Join(db).JoinAsync(second.Token, stranger.Id, renewed.Code, "Người Lạ",
+                        "Phụ Huynh", "0912000099", false, false, default);
+                    Assert.True(joined.IsSuccess, joined.Error.Code);
+                }
+            }
+            finally
+            {
+                clock.UtcNow = t0;
             }
         }
         finally
@@ -300,6 +350,6 @@ public sealed class RealPostgresStudentAccessTests
 
     private sealed class FixedClock(DateTimeOffset now) : IClock
     {
-        public DateTimeOffset UtcNow => now;
+        public DateTimeOffset UtcNow { get; set; } = now;
     }
 }

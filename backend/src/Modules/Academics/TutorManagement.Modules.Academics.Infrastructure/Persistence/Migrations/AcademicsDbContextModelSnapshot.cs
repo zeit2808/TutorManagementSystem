@@ -403,6 +403,14 @@ namespace TutorManagement.Modules.Academics.Infrastructure.Persistence.Migration
                         .HasColumnType("character varying(6)")
                         .HasColumnName("code");
 
+                    b.Property<DateTimeOffset?>("CodeExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("code_expires_at_utc");
+
+                    b.Property<int?>("CodeMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("code_minutes");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -449,6 +457,8 @@ namespace TutorManagement.Modules.Academics.Infrastructure.Persistence.Migration
 
                     b.ToTable("class_invite_links", "academics", t =>
                         {
+                            t.HasCheckConstraint("ck_class_invite_links_code_minutes", "code_minutes IS NULL OR code_minutes IN (5, 30)");
+
                             t.HasCheckConstraint("ck_class_invite_links_uses", "use_count >= 0 AND (max_uses IS NULL OR max_uses > 0)");
                         });
                 });

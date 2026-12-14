@@ -31,8 +31,10 @@ public sealed record ActivationPreviewDto(string CenterName, string StudentCode,
 
 public sealed record ActivationResultDto(Guid CenterId, Guid StudentId, string CenterName, string StudentCode);
 
+/// <summary>codeMinutes null: the code lasts as long as the link (codeExpiresAtUtc null too).</summary>
 public sealed record ClassInviteDto(Guid Id, Guid ClassId, string Token, string Code, DateTimeOffset ExpiresAtUtc,
-    int? MaxUses, int UseCount, DateTimeOffset CreatedAtUtc, DateTimeOffset? RevokedAtUtc, bool IsActive);
+    int? MaxUses, int UseCount, DateTimeOffset CreatedAtUtc, DateTimeOffset? RevokedAtUtc, bool IsActive,
+    int? CodeMinutes, DateTimeOffset? CodeExpiresAtUtc, bool IsCodeLive);
 
 public sealed record ClassInvitePreviewDto(Guid CenterId, string CenterName, Guid ClassId, string ClassName,
     string SubjectName, IReadOnlyList<string> TeacherNames, IReadOnlyList<WeeklySlotDto> WeeklySchedule,
@@ -76,6 +78,9 @@ public interface IStudentLinkStore
         IReadOnlyCollection<Guid> studentIds, CancellationToken token);
     Task<IReadOnlyList<ClassInviteLink>> ListInvitesAsync(Guid centerId, Guid classId, CancellationToken token);
     Task<ClassInviteLink?> FindInviteAsync(Guid centerId, Guid inviteId, CancellationToken token);
+    /// <summary>Tracked: the class's links that are neither revoked nor expired at <paramref name="now"/>.</summary>
+    Task<IReadOnlyList<ClassInviteLink>> ListLiveInvitesAsync(Guid centerId, Guid classId, DateTimeOffset now,
+        CancellationToken token);
     Task<ClassInviteLink?> FindInviteByTokenAsync(string token, CancellationToken token2);
     Task<ClassInviteAttempt?> FindAttemptAsync(Guid linkId, Guid userId, CancellationToken token);
     Task<InviteClassRow?> FindInviteClassAsync(Guid centerId, Guid classId, CancellationToken token);
@@ -114,10 +119,13 @@ public static class StudentLinkErrors
     public static readonly Error InviteLocked = new("class_invite_locked",
         "Too many wrong codes. Try again in 15 minutes.", "code");
     public static readonly Error WrongCode = new("class_invite_wrong_code", "The code is not correct.", "code");
+    public static readonly Error CodeExpired = new("class_invite_code_expired",
+        "This code has expired. Ask the center or teacher for a new code; the link still works.", "code");
     public static readonly Error UseActivationLink = new("class_invite_use_activation_link",
         "You already study at this center: ask the center for your personal activation link instead of joining here.");
     public static readonly Error InvalidInvite = new("validation_error",
-        "validDays must be 1, 7 or 30 and maxUses 1–500 when given.", "validDays");
+        "validDays must be 1, 7 or 30, maxUses 1–500 when given and codeMinutes 5, 30 or 0 (as long as the link).",
+        "validDays");
     public static readonly Error MergeInvalid = new("student_merge_invalid",
         "Choose two different active profiles of this center.");
     public static readonly Error MergeTwoAccounts = new("student_merge_two_accounts",
@@ -268,18 +276,27 @@ public sealed class StudentAccessWorkflow(IStudentLinkStore store, ITeachingStor
             (await store.ListInvitesAsync(centerId, classId, token)).Select(x => ToDto(x, now)).ToArray());
     }
 
+    /// <summary>
+    /// A class keeps one live link: the new link revokes every other unexpired one, under the class lock that joins
+    /// take too, so a join can never slip through an old link after this returns.
+    /// </summary>
     public async Task<Result<ClassInviteDto>> CreateInviteAsync(Guid centerId, Guid classId, int validDays,
-        int? maxUses, Guid actorId, CancellationToken token)
+        int? maxUses, int? codeMinutes, Guid actorId, CancellationToken token)
     {
-        if (!ClassInviteLink.AllowedValidDays.Contains(validDays) || maxUses is < 1 or > 500)
+        if (!ClassInviteLink.AllowedValidDays.Contains(validDays) || maxUses is < 1 or > 500 ||
+            (codeMinutes is { } minutes && !ClassInviteLink.AllowedCodeMinutes.Contains(minutes)))
             return Result<ClassInviteDto>.Failure(StudentLinkErrors.InvalidInvite);
+        await using var guard = await store.BeginGuardAsync(centerId, null, classId, [], token);
         var teachingClass = await teaching.FindClassAsync(centerId, classId, token);
         if (teachingClass is null) return Result<ClassInviteDto>.Failure(TeachingErrors.NotFound);
         if (!teachingClass.IsActive) return Result<ClassInviteDto>.Failure(TeachingErrors.ClassUnavailable);
         var now = clock.UtcNow;
-        var link = ClassInviteLink.Create(centerId, classId, NewToken(), NewCode(), validDays, maxUses, actorId, now);
+        foreach (var old in await store.ListLiveInvitesAsync(centerId, classId, now, token)) old.Revoke(now);
+        var link = ClassInviteLink.Create(centerId, classId, NewToken(), NewCode(), validDays, maxUses, actorId, now,
+            codeMinutes);
         await store.AddAsync(link, token);
         await teaching.SaveAsync(token);
+        await guard.CommitAsync(token);
         return Result<ClassInviteDto>.Success(ToDto(link, now));
     }
 
@@ -298,7 +315,7 @@ public sealed class StudentAccessWorkflow(IStudentLinkStore store, ITeachingStor
         var link = await store.FindInviteAsync(centerId, inviteId, token);
         if (link is null) return Result<ClassInviteDto>.Failure(TeachingErrors.NotFound);
         if (!link.IsActiveAt(clock.UtcNow)) return Result<ClassInviteDto>.Failure(StudentLinkErrors.InviteInvalid);
-        link.Recode(NewCode());
+        link.Recode(NewCode(), clock.UtcNow);
         await teaching.SaveAsync(token);
         return Result<ClassInviteDto>.Success(ToDto(link, clock.UtcNow));
     }
@@ -339,7 +356,8 @@ public sealed class StudentAccessWorkflow(IStudentLinkStore store, ITeachingStor
     }
 
     private static ClassInviteDto ToDto(ClassInviteLink x, DateTimeOffset now) => new(x.Id, x.ClassId, x.Token, x.Code,
-        x.ExpiresAtUtc, x.MaxUses, x.UseCount, x.CreatedAtUtc, x.RevokedAtUtc, x.IsActiveAt(now));
+        x.ExpiresAtUtc, x.MaxUses, x.UseCount, x.CreatedAtUtc, x.RevokedAtUtc, x.IsActiveAt(now), x.CodeMinutes,
+        x.CodeExpiresAtUtc, x.IsActiveAt(now) && x.IsCodeLiveAt(now));
 
     internal static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
         .TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -488,6 +506,9 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
             return (Result<ClassInviteJoinResultDto>.Failure(attempt.IsLocked(now)
                 ? StudentLinkErrors.InviteLocked : StudentLinkErrors.WrongCode), null);
         }
+        // The right code read out too late: not a guess, so it does not count towards the lock-out.
+        if (!link.IsCodeLiveAt(now))
+            return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.CodeExpired), null);
         attempt?.Reset();
 
         var teachingClass = await teaching.FindClassAsync(centerId, classId, cancellationToken);

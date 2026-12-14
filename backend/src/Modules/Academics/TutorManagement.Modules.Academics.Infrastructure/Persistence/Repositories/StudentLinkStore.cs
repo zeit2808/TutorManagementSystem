@@ -69,6 +69,11 @@ public sealed class StudentLinkStore(AcademicsDbContext db) : IStudentLinkStore
     public Task<ClassInviteLink?> FindInviteAsync(Guid centerId, Guid inviteId, CancellationToken token) =>
         db.ClassInviteLinks.SingleOrDefaultAsync(x => x.CenterId == centerId && x.Id == inviteId, token);
 
+    public async Task<IReadOnlyList<ClassInviteLink>> ListLiveInvitesAsync(Guid centerId, Guid classId,
+        DateTimeOffset now, CancellationToken token) =>
+        await db.ClassInviteLinks.Where(x => x.CenterId == centerId && x.ClassId == classId &&
+            x.RevokedAtUtc == null && x.ExpiresAtUtc > now).ToArrayAsync(token);
+
     public Task<ClassInviteLink?> FindInviteByTokenAsync(string token, CancellationToken token2) =>
         string.IsNullOrWhiteSpace(token) || token.Length > 64
             ? Task.FromResult<ClassInviteLink?>(null)
