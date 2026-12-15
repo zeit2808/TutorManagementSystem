@@ -81,7 +81,7 @@ public abstract class TeachingControllerBase : ControllerBase
 [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ApiResponse<object>>(StatusCodes.Status409Conflict)]
 public sealed class ClassesController(ClassCatalog classes, EnrollmentWorkflow enrollments,
-    IValidator<CreateClassRequest> createValidator, IValidator<UpdateClassRequest> updateValidator,
+    ClassAttendanceReport attendance, IValidator<CreateClassRequest> createValidator, IValidator<UpdateClassRequest> updateValidator,
     IValidator<TeachingVersionRequest> versionValidator, IValidator<EnrollStudentRequest> enrollValidator)
     : TeachingControllerBase
 {
@@ -173,6 +173,20 @@ public sealed class ClassesController(ClassCatalog classes, EnrollmentWorkflow e
                 [new ApiError("validation_error", "Status must be active, withdrawn or all.", "status")],
                 HttpContext.TraceIdentifier, "Request validation failed."));
         var result = await enrollments.ListAsync(centerId, classId, filter.Value, page, pageSize, token);
+        return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Failure(result.Error);
+    }
+
+    /// <summary>
+    /// Attendance of each student who has been in the class (active or withdrawn), counted from submitted sheets.
+    /// fromUtc / toUtc limit the sessions by start time, [fromUtc, toUtc); both are optional.
+    /// </summary>
+    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpGet("{classId:guid}/attendance-summary")]
+    [ProducesResponseType<ApiResponse<ClassAttendanceSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> AttendanceSummary(Guid centerId, Guid classId,
+        [FromQuery] DateTimeOffset? fromUtc = null, [FromQuery] DateTimeOffset? toUtc = null,
+        CancellationToken token = default)
+    {
+        var result = await attendance.GetAsync(centerId, classId, fromUtc, toUtc, token);
         return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Failure(result.Error);
     }
 

@@ -39,6 +39,29 @@ public sealed class AttendanceStore(AcademicsDbContext db) : IAttendanceStore
             .Select(x => new { x.StudentId, x.Reason }).ToListAsync(token))
             .GroupBy(x => x.StudentId).ToDictionary(x => x.Key, x => x.First().Reason);
 
+    public async Task<IReadOnlyList<ClassAttendanceMarkRow>> ListClassMarksAsync(Guid centerId, Guid classId,
+        DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken token) =>
+        await (from sheet in db.AttendanceSheets.AsNoTracking()
+               join session in db.Sessions.AsNoTracking()
+                   on new { sheet.CenterId, sheet.Id } equals new { session.CenterId, session.Id }
+               join entry in db.AttendanceEntries.AsNoTracking()
+                   on new { sheet.CenterId, SessionId = sheet.Id } equals new { entry.CenterId, entry.SessionId }
+               where sheet.CenterId == centerId && sheet.ClassId == classId &&
+                   sheet.Status == AttendanceSheetStatus.Submitted &&
+                   (fromUtc == null || session.StartUtc >= fromUtc) && (toUtc == null || session.StartUtc < toUtc)
+               select new ClassAttendanceMarkRow(sheet.Id, session.StartUtc, entry.StudentId, entry.Mark))
+            .ToArrayAsync(token);
+
+    public async Task<IReadOnlyList<ClassAttendanceEnrollmentRow>> ListClassEnrollmentsAsync(Guid centerId,
+        Guid classId, CancellationToken token) =>
+        await (from enrollment in db.Enrollments.AsNoTracking()
+               join student in db.Students.AsNoTracking()
+                   on new { enrollment.CenterId, Id = enrollment.StudentId }
+                   equals new { student.CenterId, student.Id }
+               where enrollment.CenterId == centerId && enrollment.ClassId == classId
+               select new ClassAttendanceEnrollmentRow(student.Id, student.FullName, student.ParentPhone,
+                   enrollment.EnrolledAtUtc, enrollment.WithdrawnAtUtc)).ToArrayAsync(token);
+
     public Task AddSheetAsync(SessionAttendance sheet, CancellationToken token) =>
         db.AttendanceSheets.AddAsync(sheet, token).AsTask();
     public Task AddEntriesAsync(IEnumerable<AttendanceEntry> entries, CancellationToken token) =>

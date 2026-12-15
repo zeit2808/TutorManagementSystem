@@ -396,6 +396,96 @@
         },
         "type": "object"
       },
+      "TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceStudentDto": {
+        "additionalProperties": false,
+        "properties": {
+          "enrolledAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "excusedAbsent": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "fullName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "isEnrolled": {
+            "type": "boolean"
+          },
+          "lastAbsentAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "late": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "parentPhone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "present": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sessions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "studentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unexcusedAbsent": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unmarked": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "withdrawnAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceSummaryDto": {
+        "additionalProperties": false,
+        "properties": {
+          "classId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fromUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceStudentDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "submittedSessions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "toUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_Modules_Academics_Application_Teaching_ClassDto": {
         "additionalProperties": false,
         "properties": {
@@ -8030,6 +8120,33 @@
         },
         "type": "object"
       },
+      "TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceSummaryDto": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceSummaryDto"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiError"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "traceId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Academics_Application_Teaching_ClassDto": {
         "additionalProperties": false,
         "properties": {
@@ -12299,6 +12416,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Academics_Application_Teaching_ClassDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "tags": [
+          "07 \u00B7 Classes"
+        ]
+      }
+    },
+    "/api/v1/centers/{centerId}/classes/{classId}/attendance-summary": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fromUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "toUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Academics_Application_Teaching_ClassAttendanceSummaryDto"
                 }
               }
             },

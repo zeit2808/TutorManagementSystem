@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IAttendanceStore, AttendanceStore>();
         services.AddScoped<ITeachingNameReader, TeachingNameReader>();
         services.AddScoped<AttendanceWorkflow>();
+        services.AddScoped<ClassAttendanceReport>();
         services.AddScoped<IClassRegistrationStore, ClassRegistrationStore>();
         services.AddScoped<ClassRegistrationWorkflow>();
         services.AddScoped<ClassCatalog>();
