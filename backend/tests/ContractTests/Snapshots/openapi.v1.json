@@ -18257,6 +18257,14 @@
           },
           {
             "in": "query",
+            "name": "sessionId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
               "default": 1,

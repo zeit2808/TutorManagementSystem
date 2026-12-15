@@ -397,8 +397,13 @@ public sealed class RealPostgresPersonalScheduleTests
                 Assert.Equal(1, (await db.Classes.AsNoTracking().SingleAsync(x => x.Id == a1.Id)).EnrolledCount);
                 var mine = await Requests(db).MineAsync(studentUser.Id, 1, 20, default);
                 Assert.Equal(4, mine.TotalCount);
-                var pending = await Requests(db).ListAsync(centerA.Id, StudentRequestStatus.Pending, null, null, 1, 20, default);
+                var pending = await Requests(db).ListAsync(centerA.Id, StudentRequestStatus.Pending, null, null, null, 1, 20, default);
                 Assert.Equal(0, pending.TotalCount);
+                // One session's requests, as the session detail on the schedule shows them.
+                var forSession = await Requests(db).ListAsync(centerA.Id, null, null, null, s3.Id, 1, 20, default);
+                Assert.Equal([absence.Id], forSession.Items.Select(x => x.Id));
+                var absencesOnly = await Requests(db).ListAsync(centerA.Id, null, StudentRequestKind.ExcusedAbsence, null, soon.Id, 1, 20, default);
+                Assert.Equal(0, absencesOnly.TotalCount);
             }
         }
         finally

@@ -114,11 +114,12 @@ public sealed class StudentRequestsController(StudentRequestWorkflow workflow, S
         return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Failure(result.Error);
     }
 
-    /// <summary>Review queue. status: Pending (oldest first), Approved, Rejected, Cancelled; kind and classId narrow it.</summary>
+    /// <summary>Review queue. status: Pending (oldest first), Approved, Rejected, Cancelled; kind, classId and sessionId
+    /// (absence and makeup requests about one session) narrow it.</summary>
     [Authorize(Policy = CenterAccessPolicyNames.Management), HttpGet("student-requests")]
     [ProducesResponseType<ApiResponse<TeachingPage<StudentRequestDto>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(Guid centerId, [FromQuery] string? status = null, [FromQuery] string? kind = null,
-        [FromQuery] Guid? classId = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 25,
+        [FromQuery] Guid? classId = null, [FromQuery] Guid? sessionId = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 25,
         CancellationToken token = default)
     {
         if (!IsValidPage(page, pageSize)) return InvalidPage();
@@ -138,8 +139,8 @@ public sealed class StudentRequestsController(StudentRequestWorkflow workflow, S
                     "kind must be ExcusedAbsence, Makeup, Transfer or Withdrawal.")]);
             parsedKind = value;
         }
-        return Ok(HttpContext.ToApiResponse(await workflow.ListAsync(centerId, parsedStatus, parsedKind, classId, page,
-            pageSize, token)));
+        return Ok(HttpContext.ToApiResponse(await workflow.ListAsync(centerId, parsedStatus, parsedKind, classId,
+            sessionId, page, pageSize, token)));
     }
 
     /// <summary>
