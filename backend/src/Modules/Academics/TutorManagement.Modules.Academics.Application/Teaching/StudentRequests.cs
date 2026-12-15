@@ -15,7 +15,8 @@ public interface IStudentRequestStore
     Task<bool> HasOpenAsync(Guid studentId, StudentRequestKind kind, Guid classId, Guid? sessionId, CancellationToken token);
     Task<ScheduleNotice?> FindNoticeAsync(Guid centerId, Guid noticeId, Guid studentId, CancellationToken token);
     Task<(IReadOnlyList<StudentRequest> Items, int TotalCount)> ListCenterAsync(Guid centerId,
-        StudentRequestStatus? status, StudentRequestKind? kind, Guid? classId, int page, int pageSize, CancellationToken token);
+        StudentRequestStatus? status, StudentRequestKind? kind, Guid? classId, Guid? sessionId, int page, int pageSize,
+        CancellationToken token);
     Task<(IReadOnlyList<StudentRequest> Items, int TotalCount)> ListMineAsync(Guid userId, int page, int pageSize,
         CancellationToken token);
     Task<IReadOnlyDictionary<Guid, (string Code, string Name)>> ReadStudentsAsync(IReadOnlyCollection<Guid> studentIds,
@@ -152,9 +153,9 @@ public sealed class StudentRequestWorkflow(IStudentRequestStore requests, ITeach
     }
 
     public async Task<TeachingPage<StudentRequestDto>> ListAsync(Guid centerId, StudentRequestStatus? status,
-        StudentRequestKind? kind, Guid? classId, int page, int pageSize, CancellationToken token)
+        StudentRequestKind? kind, Guid? classId, Guid? sessionId, int page, int pageSize, CancellationToken token)
     {
-        var (items, total) = await requests.ListCenterAsync(centerId, status, kind, classId, page, pageSize, token);
+        var (items, total) = await requests.ListCenterAsync(centerId, status, kind, classId, sessionId, page, pageSize, token);
         return new() { Page = page, PageSize = pageSize, TotalCount = total, Items = (await DecorateAsync(items, token)).ToList() };
     }
 

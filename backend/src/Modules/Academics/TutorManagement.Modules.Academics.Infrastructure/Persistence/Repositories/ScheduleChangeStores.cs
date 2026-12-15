@@ -135,11 +135,13 @@ public sealed class StudentRequestStore(AcademicsDbContext db) : IStudentRequest
         db.ScheduleNotices.SingleOrDefaultAsync(x => x.CenterId == centerId && x.Id == noticeId && x.StudentId == studentId, token);
 
     public async Task<(IReadOnlyList<StudentRequest> Items, int TotalCount)> ListCenterAsync(Guid centerId,
-        StudentRequestStatus? status, StudentRequestKind? kind, Guid? classId, int page, int pageSize, CancellationToken token)
+        StudentRequestStatus? status, StudentRequestKind? kind, Guid? classId, Guid? sessionId, int page, int pageSize,
+        CancellationToken token)
     {
         var query = db.StudentRequests.AsNoTracking().Where(x => x.CenterId == centerId &&
             (status == null || x.Status == status) && (kind == null || x.Kind == kind) &&
-            (classId == null || x.ClassId == classId || x.TargetClassId == classId));
+            (classId == null || x.ClassId == classId || x.TargetClassId == classId) &&
+            (sessionId == null || x.SessionId == sessionId));
         var total = await query.CountAsync(token);
         // Pending first-come first-served; handled ones newest first.
         var ordered = status == StudentRequestStatus.Pending

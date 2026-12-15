@@ -55,7 +55,7 @@ Chỉ xét buổi trong 200 ngày tới; buổi đã huỷ / không diễn ra kh
 | `POST centers/{id}/my/requests {kind, classId, sessionId?, targetClassId?, noticeId?, reason}` | Học sinh | `kind`: `ExcusedAbsence` (buổi chưa bắt đầu, còn hiệu lực), `Makeup` (cần `sessionId`), `Transfer` (cần `targetClassId` cùng trung tâm), `Withdrawal`. Phải đang học lớp. Trùng yêu cầu đang chờ → 409 `student_request_exists`. Gắn `noticeId` để đánh dấu thông báo "Đã gửi yêu cầu". |
 | `POST centers/{id}/my/requests/{id}/cancel` | Học sinh | Rút lại yêu cầu đang chờ. |
 | `GET /me/requests` | Học sinh | Mọi trung tâm. |
-| `GET centers/{id}/student-requests?status&kind&classId` | Chủ/quản lý | Chờ duyệt: cũ nhất trước. |
+| `GET centers/{id}/student-requests?status&kind&classId&sessionId` | Chủ/quản lý | Chờ duyệt: cũ nhất trước. `sessionId` lọc đơn xin vắng/học bù của một buổi (chi tiết buổi trên lịch). |
 | `POST .../student-requests/{id}/approve {expectedVersion, note?, acknowledgeConflicts?}` | Chủ/quản lý | Xin vắng: phiếu điểm danh điền sẵn "Vắng có phép" (`excusedAbsenceApproved = true`) cho tới khi có người chấm khác; bị từ chối nếu buổi đã huỷ hoặc phiếu đã nộp. Rút lớp: rút ngay (lý do "Học sinh xin rút: …"). Chuyển lớp: rút lớp cũ + ghi danh lớp mới trong một giao dịch, kiểm sĩ số và trùng lịch (409 như mục 2). Học bù: ghi nhận, trung tâm tự xếp buổi bù. |
 | `POST .../student-requests/{id}/reject {expectedVersion, reason}` | Chủ/quản lý | Lý do bắt buộc. |
 
