@@ -13,6 +13,11 @@ public interface IAttendanceStore
     Task<IReadOnlyList<AttendanceRevision>> ListRevisionsAsync(Guid centerId, Guid sessionId, CancellationToken token);
     /// <summary>B8: approved absence requests for the session, by student, with the student's reason.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListApprovedAbsencesAsync(Guid centerId, Guid sessionId, CancellationToken token);
+    /// <summary>Marks of the class's submitted sheets whose session starts in [fromUtc, toUtc).</summary>
+    Task<IReadOnlyList<ClassAttendanceMarkRow>> ListClassMarksAsync(Guid centerId, Guid classId,
+        DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken token);
+    Task<IReadOnlyList<ClassAttendanceEnrollmentRow>> ListClassEnrollmentsAsync(Guid centerId, Guid classId,
+        CancellationToken token);
     Task AddSheetAsync(SessionAttendance sheet, CancellationToken token);
     Task AddEntriesAsync(IEnumerable<AttendanceEntry> entries, CancellationToken token);
     Task AddRevisionAsync(AttendanceRevision revision, CancellationToken token);
