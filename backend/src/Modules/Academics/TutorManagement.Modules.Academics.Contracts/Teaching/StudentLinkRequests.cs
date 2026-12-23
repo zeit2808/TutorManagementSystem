@@ -6,7 +6,6 @@ public sealed record CreateClassInviteRequest(int? ValidDays = null, int? MaxUse
 public sealed record MergeStudentRequest(Guid SourceStudentId);
 /// <summary>
 /// fullName and parent contact are required only when the login has no profile at this center yet.
-/// studiedHereBefore = true without a linked profile is refused: use the personal activation link.
 /// </summary>
 public sealed record JoinClassInviteRequest(string? Code, string? FullName, string? ParentName, string? ParentPhone,
-    bool? StudiedHereBefore = null, bool? AcknowledgeConflicts = null);
+    bool? AcknowledgeConflicts = null);

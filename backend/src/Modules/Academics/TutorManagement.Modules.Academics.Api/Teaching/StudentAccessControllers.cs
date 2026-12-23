@@ -199,6 +199,8 @@ public sealed class StudentJoinController(StudentJoinWorkflow workflow) : Studen
     /// <summary>
     /// Joins the class with the code, pre-approved. 409 student_schedule_conflict lists clashes with the student's
     /// other classes at this center; resend with acknowledgeConflicts. 429 after five wrong codes (15 minutes).
+    /// 422 class_invite_use_activation_link when the center already has a hand-made profile with these details: the
+    /// data says whom to ask for its activation link.
     /// </summary>
     [HttpPost("class-invites/{token}/join"), Consumes("application/json")]
     [ProducesResponseType<ApiResponse<ClassInviteJoinResultDto>>(StatusCodes.Status201Created)]
@@ -209,9 +211,16 @@ public sealed class StudentJoinController(StudentJoinWorkflow workflow) : Studen
     {
         if (!TryGetActor(out var userId)) return InvalidIdentity();
         var (result, check) = await workflow.JoinAsync(token, userId, request.Code, request.FullName,
-            request.ParentName, request.ParentPhone, request.StudiedHereBefore == true,
+            request.ParentName, request.ParentPhone,
             request.AcknowledgeConflicts == true, cancellationToken);
         if (check is not null) return ScheduleConflict(check);
+        if (result.IsFailure && result.Error == StudentLinkErrors.UseActivationLink)
+            return UnprocessableEntity(new ApiResponse<ActivationHelpDto>
+            {
+                Success = false, Message = result.Error.Message, TraceId = HttpContext.TraceIdentifier,
+                Data = await workflow.GetActivationHelpAsync(token, cancellationToken),
+                Errors = [new ApiError(result.Error.Code, result.Error.Message, result.Error.Field)]
+            });
         return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, HttpContext.ToApiResponse(result.Value))
             : LinkFailure(result.Error);
     }

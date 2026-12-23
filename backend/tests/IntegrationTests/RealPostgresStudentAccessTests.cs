@@ -41,6 +41,7 @@ public sealed class RealPostgresStudentAccessTests
         var nam = User.CreateExternal($"nam-{marker}@example.invalid", past);
         var hoa = User.CreateExternal($"hoa-{marker}@example.invalid", past);
         var stranger = User.CreateExternal($"stranger-{marker}@example.invalid", past);
+        var visitor = User.CreateExternal($"visitor-{marker}@example.invalid", past);
         var center = Center.Create("Access LLC", $"Access {marker}",
             RandomNumberGenerator.GetInt32(1_000_000_000, int.MaxValue).ToString(CultureInfo.InvariantCulture),
             null, "Test only", $"access-{marker}@example.invalid", "0900000000", past);
@@ -53,7 +54,7 @@ public sealed class RealPostgresStudentAccessTests
         {
             await using (var identity = new IdentityDbContext(identityOptions))
             {
-                identity.Users.AddRange(owner, nam, hoa, stranger);
+                identity.Users.AddRange(owner, nam, hoa, stranger, visitor);
                 await identity.SaveChangesAsync();
             }
             await using (var organization = new OrganizationDbContext(orgOptions))
@@ -104,29 +105,25 @@ public sealed class RealPostgresStudentAccessTests
             {
                 await using var db = new AcademicsDbContext(options);
                 var (wrong, _) = await Join(db).JoinAsync(invite.Token, stranger.Id, "ZZZZZZ", "Người Lạ", "Phụ Huynh",
-                    "0912000099", false, false, default);
+                    "0912000099", false, default);
                 Assert.Equal(i < 5 ? StudentLinkErrors.WrongCode : StudentLinkErrors.InviteLocked, wrong.Error);
             }
             await using (var db = new AcademicsDbContext(options))
             {
                 var (locked, _) = await Join(db).JoinAsync(invite.Token, stranger.Id, invite.Code, "Người Lạ", "Phụ Huynh",
-                    "0912000099", false, false, default);
+                    "0912000099", false, default);
                 Assert.Equal(StudentLinkErrors.InviteLocked, locked.Error);
-                // "Đã từng học ở đây" without a linked profile is sent to the activation link.
-                var (before, _) = await Join(db).JoinAsync(invite.Token, hoa.Id, invite.Code.ToLowerInvariant(), "Phạm Hoa",
-                    "Phạm Bố", "0912000002", true, false, default);
-                Assert.Equal(StudentLinkErrors.UseActivationLink, before.Error);
             }
             Guid hoaNewId;
             await using (var db = new AcademicsDbContext(options))
             {
                 var (joined, _) = await Join(db).JoinAsync(invite.Token, hoa.Id, invite.Code.ToLowerInvariant(), "Phạm Hoa",
-                    "Phạm Bố", "0912000002", false, false, default);
+                    "Phạm Bố", "0912000002", false, default);
                 Assert.True(joined.IsSuccess, joined.Error.Code);
                 Assert.True(joined.Value.CreatedProfile);
                 hoaNewId = joined.Value.StudentId;
                 var (again, _) = await Join(db).JoinAsync(invite.Token, hoa.Id, invite.Code, null, null, null, false,
-                    false, default);
+                    default);
                 Assert.Equal(ClassRegistrationErrors.AlreadyEnrolled, again.Error);
             }
             await using (var db = new AcademicsDbContext(options))
@@ -142,13 +139,69 @@ public sealed class RealPostgresStudentAccessTests
                 Assert.Equal(1, (await db.Classes.SingleAsync(x => x.Id == t9b.Id)).EnrolledCount);
             }
 
+            // ---- A hand-made profile that is almost certainly this student: refused, no second profile ----
+            var binh = Student.Create(center.Id, "HS-000020", "Đỗ Bình", past);
+            binh.UpdateProfile("Đỗ Bình", "Đỗ Bố", "0912000020");
+            var linhInClass = Student.Create(center.Id, "HS-000021", "Vũ Linh", past);
+            linhInClass.UpdateProfile("Vũ Linh", "Vũ Bố", "0912000021");
+            await using (var db = new AcademicsDbContext(options))
+            {
+                db.Students.AddRange(binh, linhInClass);
+                await db.SaveChangesAsync();
+                Assert.True((await new EnrollmentWorkflow(new TeachingStore(db), clock)
+                    .EnrollAsync(center.Id, t9a.Id, linhInClass.Id, default)).IsSuccess);
+            }
+            ClassInviteDto t9aInvite;
+            await using (var db = new AcademicsDbContext(options))
+                t9aInvite = (await Access(db).CreateInviteAsync(center.Id, t9a.Id, 7, null, owner.Id, default)).Value;
+            await using (var db = new AcademicsDbContext(options))
+            {
+                var students = await db.Students.CountAsync(x => x.CenterId == center.Id);
+                // Same name and phone, from any class; case, spaces and phone format do not matter.
+                var (sameContact, _) = await Join(db).JoinAsync(invite.Token, visitor.Id, invite.Code, " đỗ  bình ",
+                    "Đỗ Mẹ", "+84 912 000 020", false, default);
+                Assert.Equal(StudentLinkErrors.UseActivationLink, sameContact.Error);
+                // Same name in this very class: refused even with the other parent's phone.
+                var (sameClass, _) = await Join(db).JoinAsync(t9aInvite.Token, visitor.Id, t9aInvite.Code, "Vũ Linh",
+                    "Vũ Mẹ", "0912000077", false, default);
+                Assert.Equal(StudentLinkErrors.UseActivationLink, sameClass.Error);
+                Assert.Equal(students, await db.Students.CountAsync(x => x.CenterId == center.Id));
+                Assert.Equal(0, (await db.ClassInviteLinks.AsNoTracking().SingleAsync(x => x.Id == t9aInvite.Id)).UseCount);
+                var help = await Join(db).GetActivationHelpAsync(t9aInvite.Token, default);
+                Assert.Equal(new ActivationHelpDto($"Access {marker}", "0900000000", "Toán 9A"), help);
+            }
+            // After the activation link the same login joins with the center's own profile.
+            await using (var db = new AcademicsDbContext(options))
+            {
+                var link = (await Access(db).CreateActivationLinkAsync(center.Id, binh.Id, owner.Id, default)).Value;
+                Assert.True((await Join(db).AcceptActivationAsync(link.Token, visitor.Id, default)).IsSuccess);
+                var (joined, _) = await Join(db).JoinAsync(t9aInvite.Token, visitor.Id, t9aInvite.Code, null, null, null,
+                    false, default);
+                Assert.True(joined.IsSuccess, joined.Error.Code);
+                Assert.False(joined.Value.CreatedProfile);
+                Assert.Equal(binh.Id, joined.Value.StudentId);
+            }
+
+            // ---- Creating by hand: profiles with the same name or parent phone are listed, best match first ----
+            await using (var db = new AcademicsDbContext(options))
+            {
+                var people = new PeopleCatalog(new TeachingStore(db), new AcademicsCodeGenerator(db), clock, new StudentLinkStore(db));
+                var similar = await people.FindSimilarStudentsAsync(center.Id, "vũ linh", "0912000020", default);
+                Assert.Equal([linhInClass.Id, binh.Id], similar.Select(x => x.Id));
+                Assert.Equal(["Toán 9A"], similar[0].ClassNames);
+                Assert.False(similar[0].SamePhone);
+                Assert.True(similar[1].SamePhone);
+                Assert.True(similar[1].HasAccount);
+                Assert.Empty(await people.FindSimilarStudentsAsync(center.Id, "Vũ Lin", "0912000078", default));
+            }
+
             // ---- Nam does it in the wrong order: joins T9B by the class link first, then opens his activation link ----
             ActivationLinkDto namLink;
             await using (var db = new AcademicsDbContext(options))
             {
                 namLink = (await Access(db).CreateActivationLinkAsync(center.Id, namProfile.Id, owner.Id, default)).Value;
                 var (joined, _) = await Join(db).JoinAsync(invite.Token, nam.Id, invite.Code, "Trần Văn Nam", "Trần Bố",
-                    "0912000001", false, false, default);
+                    "0912000001", false, default);
                 Assert.True(joined.IsSuccess, joined.Error.Code);
             }
             Guid namDuplicateId;
@@ -259,7 +312,7 @@ public sealed class RealPostgresStudentAccessTests
             {
                 var tinyInvite = (await Access(db).CreateInviteAsync(center.Id, tiny.Id, 1, null, owner.Id, default)).Value;
                 var (full, _) = await Join(db).JoinAsync(tinyInvite.Token, nam.Id, tinyInvite.Code, null, null, null,
-                    false, false, default);
+                    false, default);
                 Assert.Equal(ClassRegistrationErrors.Full, full.Error);
                 var revoked = (await Access(db).RevokeInviteAsync(center.Id, tinyInvite.Id, default)).Value;
                 Assert.False(revoked.IsActive);
@@ -286,7 +339,7 @@ public sealed class RealPostgresStudentAccessTests
                 DELETE FROM organization.center_status_history WHERE center_id = @c;
                 DELETE FROM organization.centers WHERE id = @c;
                 DELETE FROM iam.email_outbox_messages WHERE recipient LIKE @pattern;
-                DELETE FROM iam.users WHERE id IN (@owner, @nam, @hoa, @stranger);
+                DELETE FROM iam.users WHERE id IN (@owner, @nam, @hoa, @stranger, @visitor);
                 """, connection);
             cleanup.Parameters.AddWithValue("c", center.Id);
             cleanup.Parameters.AddWithValue("pattern", $"%-{marker}@example.invalid");
@@ -294,6 +347,7 @@ public sealed class RealPostgresStudentAccessTests
             cleanup.Parameters.AddWithValue("nam", nam.Id);
             cleanup.Parameters.AddWithValue("hoa", hoa.Id);
             cleanup.Parameters.AddWithValue("stranger", stranger.Id);
+            cleanup.Parameters.AddWithValue("visitor", visitor.Id);
             await cleanup.ExecuteNonQueryAsync();
         }
     }
