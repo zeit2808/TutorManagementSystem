@@ -228,8 +228,10 @@ public sealed class ClassRegistrationWorkflow(IClassRegistrationStore store, ITe
             await store.AddAsync(student, cancellationToken);
             // M3: a hint for the center only ("Có thể trùng HS-…"); nothing is merged or blocked.
             if (links is not null &&
-                await links.FindUnlinkedNamesakeAsync(centerId, student.FullName, student.Id, cancellationToken) is { } namesake)
-                student.FlagDuplicate(namesake.Id, StudentDuplicateReason.SameName);
+                StudentMatching.Find(await links.ListUnlinkedProfilesAsync(centerId, item.ClassId, cancellationToken),
+                    student.FullName, item.ParentName,
+                    ParentContact.TryNormalizePhone(item.ParentPhone, out var phone) ? phone : null) is { } match)
+                student.FlagDuplicate(match.StudentId, match.Reason);
         }
         student.AdoptParentContactIfMissing(item.ParentName, item.ParentPhone);
         classEntity.Enroll(clock.UtcNow);

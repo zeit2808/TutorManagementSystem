@@ -42,6 +42,7 @@ public sealed class RealPostgresStudentAccessTests
         var hoa = User.CreateExternal($"hoa-{marker}@example.invalid", past);
         var stranger = User.CreateExternal($"stranger-{marker}@example.invalid", past);
         var visitor = User.CreateExternal($"visitor-{marker}@example.invalid", past);
+        var sister = User.CreateExternal($"sister-{marker}@example.invalid", past);
         var center = Center.Create("Access LLC", $"Access {marker}",
             RandomNumberGenerator.GetInt32(1_000_000_000, int.MaxValue).ToString(CultureInfo.InvariantCulture),
             null, "Test only", $"access-{marker}@example.invalid", "0900000000", past);
@@ -54,7 +55,7 @@ public sealed class RealPostgresStudentAccessTests
         {
             await using (var identity = new IdentityDbContext(identityOptions))
             {
-                identity.Users.AddRange(owner, nam, hoa, stranger, visitor);
+                identity.Users.AddRange(owner, nam, hoa, stranger, visitor, sister);
                 await identity.SaveChangesAsync();
             }
             await using (var organization = new OrganizationDbContext(orgOptions))
@@ -165,10 +166,24 @@ public sealed class RealPostgresStudentAccessTests
                 var (sameClass, _) = await Join(db).JoinAsync(t9aInvite.Token, visitor.Id, t9aInvite.Code, "Vũ Linh",
                     "Vũ Mẹ", "0912000077", false, default);
                 Assert.Equal(StudentLinkErrors.UseActivationLink, sameClass.Error);
+                // Same name without marks and the same parent, whose phone changed.
+                var (sameParent, _) = await Join(db).JoinAsync(invite.Token, visitor.Id, invite.Code, "do binh",
+                    "Do Bo", "0912000088", false, default);
+                Assert.Equal(StudentLinkErrors.UseActivationLink, sameParent.Error);
                 Assert.Equal(students, await db.Students.CountAsync(x => x.CenterId == center.Id));
                 Assert.Equal(0, (await db.ClassInviteLinks.AsNoTracking().SingleAsync(x => x.Id == t9aInvite.Id)).UseCount);
                 var help = await Join(db).GetActivationHelpAsync(t9aInvite.Token, default);
                 Assert.Equal(new ActivationHelpDto($"Access {marker}", "0900000000", "Toán 9A"), help);
+            }
+            // Only the phone matches (a sibling, or a mistyped name): joins at once, with a hint for the center.
+            await using (var db = new AcademicsDbContext(options))
+            {
+                var (sibling, _) = await Join(db).JoinAsync(invite.Token, sister.Id, invite.Code, "Đỗ An", "Đỗ Bố",
+                    "0912000020", false, default);
+                Assert.True(sibling.IsSuccess, sibling.Error.Code);
+                var created = await db.Students.AsNoTracking().SingleAsync(x => x.Id == sibling.Value.StudentId);
+                Assert.Equal(binh.Id, created.DuplicateCandidateId);
+                Assert.Equal(StudentDuplicateReason.SamePhone, created.DuplicateReason);
             }
             // After the activation link the same login joins with the center's own profile.
             await using (var db = new AcademicsDbContext(options))
@@ -186,12 +201,17 @@ public sealed class RealPostgresStudentAccessTests
             await using (var db = new AcademicsDbContext(options))
             {
                 var people = new PeopleCatalog(new TeachingStore(db), new AcademicsCodeGenerator(db), clock, new StudentLinkStore(db));
-                var similar = await people.FindSimilarStudentsAsync(center.Id, "vũ linh", "0912000020", default);
-                Assert.Equal([linhInClass.Id, binh.Id], similar.Select(x => x.Id));
+                var similar = await people.FindSimilarStudentsAsync(center.Id, "vu linh", "0912000021", default);
+                Assert.Equal([linhInClass.Id], similar.Select(x => x.Id));
                 Assert.Equal(["Toán 9A"], similar[0].ClassNames);
-                Assert.False(similar[0].SamePhone);
-                Assert.True(similar[1].SamePhone);
-                Assert.True(similar[1].HasAccount);
+                Assert.True(similar[0].SamePhone);
+                Assert.False(similar[0].HasAccount);
+                // Name matches come before phone-only matches.
+                var mixed = await people.FindSimilarStudentsAsync(center.Id, "Vũ Linh", "0912000020", default);
+                Assert.Equal(3, mixed.Count);
+                Assert.Equal(linhInClass.Id, mixed[0].Id);
+                Assert.False(mixed[0].SamePhone);
+                Assert.All(mixed.Skip(1), x => Assert.True(x.SamePhone));
                 Assert.Empty(await people.FindSimilarStudentsAsync(center.Id, "Vũ Lin", "0912000078", default));
             }
 
@@ -339,7 +359,7 @@ public sealed class RealPostgresStudentAccessTests
                 DELETE FROM organization.center_status_history WHERE center_id = @c;
                 DELETE FROM organization.centers WHERE id = @c;
                 DELETE FROM iam.email_outbox_messages WHERE recipient LIKE @pattern;
-                DELETE FROM iam.users WHERE id IN (@owner, @nam, @hoa, @stranger, @visitor);
+                DELETE FROM iam.users WHERE id IN (@owner, @nam, @hoa, @stranger, @visitor, @sister);
                 """, connection);
             cleanup.Parameters.AddWithValue("c", center.Id);
             cleanup.Parameters.AddWithValue("pattern", $"%-{marker}@example.invalid");
@@ -348,6 +368,7 @@ public sealed class RealPostgresStudentAccessTests
             cleanup.Parameters.AddWithValue("hoa", hoa.Id);
             cleanup.Parameters.AddWithValue("stranger", stranger.Id);
             cleanup.Parameters.AddWithValue("visitor", visitor.Id);
+            cleanup.Parameters.AddWithValue("sister", sister.Id);
             await cleanup.ExecuteNonQueryAsync();
         }
     }

@@ -16,33 +16,34 @@ public sealed class StudentLinkStore(AcademicsDbContext db) : IStudentLinkStore
     public Task<Student?> FindStudentForUserAsync(Guid centerId, Guid userId, CancellationToken token) =>
         db.Students.SingleOrDefaultAsync(x => x.CenterId == centerId && x.UserId == userId, token);
 
-    public Task<Student?> FindUnlinkedNamesakeAsync(Guid centerId, string fullName, Guid exceptId, CancellationToken token) =>
-        db.Students.AsNoTracking()
-            .Where(x => x.CenterId == centerId && x.Id != exceptId && x.UserId == null && x.ArchivedAtUtc == null &&
-                EF.Functions.ILike(x.FullName, Escape(fullName), "\\"))
-            .OrderBy(x => x.Code).FirstOrDefaultAsync(token);
-
-    public Task<bool> HasUnlinkedMatchAsync(Guid centerId, Guid classId, string fullName, string parentPhone,
-        CancellationToken token)
-    {
-        var name = Escape(TeachingClass.NormalizeName(fullName));
-        return db.Students.AnyAsync(x => x.CenterId == centerId && x.UserId == null && x.ArchivedAtUtc == null &&
-            EF.Functions.ILike(x.FullName, name, "\\") &&
-            (x.ParentPhone == parentPhone || db.Enrollments.Any(e => e.CenterId == centerId && e.ClassId == classId &&
-                e.StudentId == x.Id && e.WithdrawnAtUtc == null)), token);
-    }
+    public async Task<IReadOnlyList<StudentMatchRow>> ListUnlinkedProfilesAsync(Guid centerId, Guid classId,
+        CancellationToken token) =>
+        await db.Students.AsNoTracking()
+            .Where(x => x.CenterId == centerId && x.UserId == null && x.ArchivedAtUtc == null)
+            .Select(x => new StudentMatchRow(x.Id, x.Code, x.FullName, x.ParentName, x.ParentPhone,
+                db.Enrollments.Any(e => e.CenterId == centerId && e.ClassId == classId && e.StudentId == x.Id &&
+                    e.WithdrawnAtUtc == null)))
+            .ToArrayAsync(token);
 
     public async Task<IReadOnlyList<Student>> ListSimilarStudentsAsync(Guid centerId, string fullName,
         string parentPhone, int take, CancellationToken token)
     {
-        var name = Escape(TeachingClass.NormalizeName(fullName));
-        return await db.Students.AsNoTracking()
-            .Where(x => x.CenterId == centerId && x.MergedIntoStudentId == null &&
-                (EF.Functions.ILike(x.FullName, name, "\\") || x.ParentPhone == parentPhone))
-            .OrderByDescending(x => EF.Functions.ILike(x.FullName, name, "\\") && x.ParentPhone == parentPhone)
-            .ThenByDescending(x => EF.Functions.ILike(x.FullName, name, "\\"))
-            .ThenBy(x => x.ArchivedAtUtc != null).ThenBy(x => x.Code)
-            .Take(take).ToArrayAsync(token);
+        // Names are compared without marks in memory, on a narrow projection of the center's profiles.
+        var name = StudentMatching.NameKey(fullName);
+        var rows = await db.Students.AsNoTracking()
+            .Where(x => x.CenterId == centerId && x.MergedIntoStudentId == null)
+            .Select(x => new { x.Id, x.Code, x.FullName, x.ParentPhone, Archived = x.ArchivedAtUtc != null })
+            .ToArrayAsync(token);
+        var ids = rows
+            .Select(x => new { Row = x, SameName = StudentMatching.NameKey(x.FullName) == name, SamePhone = x.ParentPhone == parentPhone })
+            .Where(x => x.SameName || x.SamePhone)
+            .OrderByDescending(x => x.SameName && x.SamePhone).ThenByDescending(x => x.SameName)
+            .ThenBy(x => x.Row.Archived).ThenBy(x => x.Row.Code, StringComparer.Ordinal)
+            .Take(take).Select(x => x.Row.Id).ToArray();
+        if (ids.Length == 0) return [];
+        var students = await db.Students.AsNoTracking().Where(x => x.CenterId == centerId && ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, token);
+        return ids.Where(students.ContainsKey).Select(x => students[x]).ToArray();
     }
 
     public async Task<(string Name, string? Phone)?> FindCenterContactAsync(Guid centerId, CancellationToken token)
@@ -213,10 +214,6 @@ public sealed class StudentLinkStore(AcademicsDbContext db) : IStudentLinkStore
     public async Task AddAsync<T>(T entity, CancellationToken token) where T : class => await db.AddAsync(entity, token);
 
     public Task SaveAsync(CancellationToken token) => db.SaveChangesAsync(token);
-
-    /// <summary>An ILIKE pattern that matches the text exactly, ignoring case.</summary>
-    private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal)
-        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     private static NpgsqlParameter[] Params(Guid centerId, Guid sourceId, Guid targetId) =>
     [

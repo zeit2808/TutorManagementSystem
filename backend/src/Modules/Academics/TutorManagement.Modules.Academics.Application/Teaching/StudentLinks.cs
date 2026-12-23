@@ -70,14 +70,8 @@ public interface IStudentLinkStore
 {
     Task<Student?> FindStudentAsync(Guid centerId, Guid studentId, CancellationToken token);
     Task<Student?> FindStudentForUserAsync(Guid centerId, Guid userId, CancellationToken token);
-    /// <summary>Active profiles without a login whose name matches (a hint for the center only).</summary>
-    Task<Student?> FindUnlinkedNamesakeAsync(Guid centerId, string fullName, Guid exceptId, CancellationToken token);
-    /// <summary>
-    /// An active profile without a login that is almost certainly this student: the same name with the same parent
-    /// phone, or the same name in the class being joined (the other parent's phone may have been given).
-    /// </summary>
-    Task<bool> HasUnlinkedMatchAsync(Guid centerId, Guid classId, string fullName, string parentPhone,
-        CancellationToken token);
+    /// <summary>Active profiles without a login, to compare with a student (see <see cref="StudentMatching"/>).</summary>
+    Task<IReadOnlyList<StudentMatchRow>> ListUnlinkedProfilesAsync(Guid centerId, Guid classId, CancellationToken token);
     /// <summary>Profiles (archived ones too, merged ones not) with this name or this parent phone, best match first.</summary>
     Task<IReadOnlyList<Student>> ListSimilarStudentsAsync(Guid centerId, string fullName, string parentPhone, int take,
         CancellationToken token);
@@ -519,6 +513,7 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
             return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.AlreadyEnrolled), null);
 
         string? normalizedPhone = null;
+        StudentMatch? match = null;
         if (student is null)
         {
             if (!TeachingClass.IsValidName(fullName ?? string.Empty))
@@ -528,7 +523,9 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
             if (!ParentContact.TryNormalizePhone(parentPhone, out normalizedPhone))
                 return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.InvalidParentPhone), null);
             // Before the seat check: a student the center already put in a full class needs the link, not "full".
-            if (await store.HasUnlinkedMatchAsync(centerId, classId, fullName!, normalizedPhone, cancellationToken))
+            match = StudentMatching.Find(await store.ListUnlinkedProfilesAsync(centerId, classId, cancellationToken),
+                fullName!, parentName, normalizedPhone);
+            if (match is { IsSameStudent: true })
                 return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.UseActivationLink), null);
         }
         if (teachingClass.EnrolledCount >= teachingClass.MaxStudents)
@@ -546,8 +543,7 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
             student = Student.CreateForUser(centerId, userId, studentCode, fullName!, now);
             student.AdoptParentContactIfMissing(parentName, normalizedPhone);
             await store.AddAsync(student, cancellationToken);
-            var namesake = await store.FindUnlinkedNamesakeAsync(centerId, student.FullName, student.Id, cancellationToken);
-            if (namesake is not null) student.FlagDuplicate(namesake.Id, StudentDuplicateReason.SameName);
+            if (match is not null) student.FlagDuplicate(match.StudentId, match.Reason);
         }
         else if (parentName is not null && parentPhone is not null)
         {

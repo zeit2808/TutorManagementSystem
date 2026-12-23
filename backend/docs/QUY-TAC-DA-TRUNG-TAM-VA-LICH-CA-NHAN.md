@@ -178,10 +178,10 @@ Nguyên tắc: hồ sơ tạo tay **không cần email**; việc gắn tài kho�
 - Em mở link → xem lớp, môn, giáo viên, lịch tuần, số chỗ còn → hệ thống tự xét theo tài khoản (từ 23/12/2026 không còn hỏi "Bạn đã từng học ở đây chưa?"):
   - Tài khoản đã có hồ sơ ở đây → không hỏi lại thông tin, chỉ nhập mã.
   - Chưa có hồ sơ → nhập mã + họ tên + tên và SĐT phụ huynh → vào lớp, hồ sơ mới được tạo.
-  - Chưa có hồ sơ nhưng khớp một hồ sơ tạo tay **chưa có tài khoản, đang hoạt động** → bị chặn (`class_invite_use_activation_link`), kèm tên và SĐT liên hệ của trung tâm để xin link kích hoạt. "Khớp" là cùng họ tên **và** cùng SĐT phụ huynh (ở bất kỳ lớp nào), hoặc cùng họ tên với một em **đang học đúng lớp này** (dù khác SĐT). Hệ thống không tự gắn tài khoản: biết tên và SĐT chưa đủ để nhận hồ sơ.
+  - Chưa có hồ sơ nhưng khớp một hồ sơ tạo tay **chưa có tài khoản, đang hoạt động** → bị chặn (`class_invite_use_activation_link`), kèm tên và SĐT liên hệ của trung tâm để xin link kích hoạt. "Khớp" là cùng họ tên học sinh **và thêm ít nhất một dấu hiệu**: cùng SĐT phụ huynh, cùng tên phụ huynh, hoặc hồ sơ đó **đang học đúng lớp này**. Tên được so không phân biệt hoa thường, khoảng trắng và **dấu tiếng Việt**. Hệ thống không tự gắn tài khoản: biết tên và SĐT chưa đủ để nhận hồ sơ.
 - Sai mã **5 lần** → khoá tài khoản đó trên link đó **15 phút** (`class_invite_locked`). Đúng mã thì bộ đếm về 0.
 - Trùng giờ với lớp khác **cùng trung tâm** → cảnh báo, em phải xác nhận mới vào (409 kèm danh sách). Trùng với trung tâm khác chỉ hiện thông tin.
-- Lưới an toàn: nếu chỉ trùng họ tên (không phân biệt hoa thường) với hồ sơ tạo tay ở lớp khác, em vẫn vào lớp và hồ sơ mới mang cờ **SameName** ("Có thể trùng …") để trung tâm xem và gộp hoặc bỏ qua.
+- Lưới an toàn: nếu chỉ trùng họ tên (**SameName**), hoặc trùng SĐT phụ huynh nhưng khác họ tên (**SamePhone**: anh chị em, hoặc gõ sai tên), em vẫn vào lớp và hồ sơ mới mang cờ đó ("Có thể trùng …") để trung tâm xem và gộp hoặc bỏ qua.
 - Mỗi lần vào lớp bằng link được ghi lại ("Vào lớp bằng link gần đây": hồ sơ mới?, có trùng lịch?).
 
 ### 11.3b Tạo hồ sơ tay
