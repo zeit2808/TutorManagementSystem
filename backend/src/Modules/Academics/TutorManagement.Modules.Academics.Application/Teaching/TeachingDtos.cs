@@ -46,7 +46,7 @@ public sealed class StudentDto
     public Guid? DuplicateCandidateId { get; set; }
     public string? DuplicateCandidateCode { get; set; }
     public string? DuplicateCandidateName { get; set; }
-    /// <summary>SameName (hint) or SameAccount (proved by an activation link).</summary>
+    /// <summary>SameName or SamePhone (hints), or SameAccount (proved by an activation link).</summary>
     public string? DuplicateReason { get; set; }
     /// <summary>The latest activation link of a profile without a login.</summary>
     public ActivationStatusDto? Activation { get; set; }

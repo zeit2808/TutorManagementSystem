@@ -146,5 +146,7 @@ public enum StudentDuplicateReason
     /// <summary>Created through a class link with the same name as a profile that has no login (a hint only).</summary>
     SameName = 0,
     /// <summary>The holder of this profile's activation link signed in with a login that already has another profile here.</summary>
-    SameAccount = 1
+    SameAccount = 1,
+    /// <summary>Another name but the same parent phone as a profile without a login: a sibling or a mistyped name.</summary>
+    SamePhone = 2
 }
