@@ -49,6 +49,12 @@ public sealed record ClassInvitePreviewDto(Guid CenterId, string CenterName, Gui
 public sealed record ClassInviteJoinResultDto(Guid CenterId, Guid ClassId, Guid StudentId, string StudentCode,
     bool CreatedProfile, int OtherCenterConflictCount);
 
+/// <summary>
+/// Told to a student whose details match a profile the center made by hand: who to ask for the activation link.
+/// Only given after the right class code; nothing about the matching profile is revealed.
+/// </summary>
+public sealed record ActivationHelpDto(string CenterName, string? ContactPhone, string ClassName);
+
 public sealed record ClassInviteJoinDto(Guid Id, Guid ClassId, Guid StudentId, string StudentCode, string FullName,
     bool CreatedProfile, bool HadConflicts, DateTimeOffset JoinedAtUtc);
 
@@ -66,6 +72,16 @@ public interface IStudentLinkStore
     Task<Student?> FindStudentForUserAsync(Guid centerId, Guid userId, CancellationToken token);
     /// <summary>Active profiles without a login whose name matches (a hint for the center only).</summary>
     Task<Student?> FindUnlinkedNamesakeAsync(Guid centerId, string fullName, Guid exceptId, CancellationToken token);
+    /// <summary>
+    /// An active profile without a login that is almost certainly this student: the same name with the same parent
+    /// phone, or the same name in the class being joined (the other parent's phone may have been given).
+    /// </summary>
+    Task<bool> HasUnlinkedMatchAsync(Guid centerId, Guid classId, string fullName, string parentPhone,
+        CancellationToken token);
+    /// <summary>Profiles (archived ones too, merged ones not) with this name or this parent phone, best match first.</summary>
+    Task<IReadOnlyList<Student>> ListSimilarStudentsAsync(Guid centerId, string fullName, string parentPhone, int take,
+        CancellationToken token);
+    Task<(string Name, string? Phone)?> FindCenterContactAsync(Guid centerId, CancellationToken token);
     Task<IReadOnlyList<Student>> ListUnlinkedEnrolledAsync(Guid centerId, Guid classId, CancellationToken token);
     Task<IReadOnlyList<StudentClassName>> ListActiveClassNamesAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
         CancellationToken token);
@@ -115,9 +131,11 @@ public static class StudentLinkErrors
         "Too many wrong codes. Try again in 15 minutes.", "code");
     public static readonly Error WrongCode = new("class_invite_wrong_code", "The code is not correct.", "code");
     public static readonly Error UseActivationLink = new("class_invite_use_activation_link",
-        "You already study at this center: ask the center for your personal activation link instead of joining here.");
+        "The center already has a profile with your details: ask the center for your personal activation link.");
     public static readonly Error InvalidInvite = new("validation_error",
         "validDays must be 1, 7 or 30 and maxUses 1–500 when given.", "validDays");
+    public static readonly Error PossibleDuplicate = new("student_possible_duplicate",
+        "This center already has a profile with the same name or parent phone.");
     public static readonly Error MergeInvalid = new("student_merge_invalid",
         "Choose two different active profiles of this center.");
     public static readonly Error MergeTwoAccounts = new("student_merge_two_accounts",
@@ -456,11 +474,12 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
 
     /// <summary>
     /// Joins the class with the right code, pre-approved: reuses the login's profile in this center or creates one.
-    /// A student who says they studied here before but has no linked profile is sent to their activation link.
+    /// A login without a profile whose details match a profile the center made by hand is refused and sent to that
+    /// profile's activation link, so one student never gets two profiles (or two seats in one class).
     /// </summary>
     public async Task<(Result<ClassInviteJoinResultDto> Result, ScheduleCheckDto? Conflicts)> JoinAsync(string token,
-        Guid userId, string? code, string? fullName, string? parentName, string? parentPhone, bool studiedHereBefore,
-        bool acknowledgeConflicts, CancellationToken cancellationToken)
+        Guid userId, string? code, string? fullName, string? parentName, string? parentPhone, bool acknowledgeConflicts,
+        CancellationToken cancellationToken)
     {
         var preliminary = await store.FindInviteByTokenAsync(token, cancellationToken);
         if (preliminary is null) return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.InviteInvalid), null);
@@ -494,14 +513,10 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
         if (teachingClass is null || !teachingClass.IsActive)
             return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.InviteInvalid), null);
         var student = await store.FindStudentForUserAsync(centerId, userId, cancellationToken);
-        if (student is null && studiedHereBefore)
-            return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.UseActivationLink), null);
         if (student is { IsActive: false })
             return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.StudentArchived), null);
         if (student is not null && await store.HasActiveEnrollmentAsync(centerId, classId, student.Id, cancellationToken))
             return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.AlreadyEnrolled), null);
-        if (teachingClass.EnrolledCount >= teachingClass.MaxStudents)
-            return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.Full), null);
 
         string? normalizedPhone = null;
         if (student is null)
@@ -512,7 +527,12 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
                 return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.InvalidParentName), null);
             if (!ParentContact.TryNormalizePhone(parentPhone, out normalizedPhone))
                 return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.InvalidParentPhone), null);
+            // Before the seat check: a student the center already put in a full class needs the link, not "full".
+            if (await store.HasUnlinkedMatchAsync(centerId, classId, fullName!, normalizedPhone, cancellationToken))
+                return (Result<ClassInviteJoinResultDto>.Failure(StudentLinkErrors.UseActivationLink), null);
         }
+        if (teachingClass.EnrolledCount >= teachingClass.MaxStudents)
+            return (Result<ClassInviteJoinResultDto>.Failure(ClassRegistrationErrors.Full), null);
 
         var check = conflicts is null ? ScheduleCheckDto.Clear
             : await conflicts.CheckJoinAsync(centerId, classId, student?.Id ?? Guid.Empty, userId, cancellationToken);
@@ -547,6 +567,17 @@ public sealed class StudentJoinWorkflow(IStudentLinkStore store, ITeachingStore 
         await guard.CommitAsync(cancellationToken);
         return (Result<ClassInviteJoinResultDto>.Success(new ClassInviteJoinResultDto(centerId, classId, student.Id,
             student.Code, created, check.OtherCenterConflictCount)), null);
+    }
+
+    /// <summary>Whom to ask after <see cref="StudentLinkErrors.UseActivationLink"/> (so the code was right).</summary>
+    public async Task<ActivationHelpDto?> GetActivationHelpAsync(string token, CancellationToken cancellationToken)
+    {
+        var link = await store.FindInviteByTokenAsync(token, cancellationToken);
+        if (link is null) return null;
+        var contact = await store.FindCenterContactAsync(link.CenterId, cancellationToken);
+        var row = await store.FindInviteClassAsync(link.CenterId, link.ClassId, cancellationToken);
+        return contact is null || row is null ? null
+            : new ActivationHelpDto(contact.Value.Name, contact.Value.Phone, row.Name);
     }
 
     private async Task<(StudentActivationLink? Link, Student? Student)> LoadActivationAsync(string token,

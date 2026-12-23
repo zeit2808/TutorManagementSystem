@@ -252,12 +252,30 @@ public sealed class StudentsController(PeopleCatalog people,
         return result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Failure(result.Error);
     }
 
+    /// <summary>
+    /// Creates a hand-made profile. 409 student_possible_duplicate lists profiles with the same name or parent phone;
+    /// resend with acknowledgeDuplicates to create it anyway.
+    /// </summary>
     [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost, Consumes("application/json")]
     [ProducesResponseType<ApiResponse<StudentDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<SimilarStudentDto>>>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(Guid centerId, [FromBody] CreateStudentRequest request, CancellationToken token)
     {
         var validation = await createValidator.ValidateAsync(request, token);
         if (!validation.IsValid) return ValidationFailure(validation.Errors);
+        if (request.AcknowledgeDuplicates != true)
+        {
+            var similar = await people.FindSimilarStudentsAsync(centerId, request.FullName, request.ParentPhone, token);
+            if (similar.Count > 0)
+            {
+                var error = StudentLinkErrors.PossibleDuplicate;
+                return Conflict(new ApiResponse<IReadOnlyList<SimilarStudentDto>>
+                {
+                    Success = false, Message = error.Message, Data = similar, TraceId = HttpContext.TraceIdentifier,
+                    Errors = [new ApiError(error.Code, error.Message, error.Field)]
+                });
+            }
+        }
         var result = await people.CreateStudentAsync(centerId, request.FullName,
             request.ParentName, request.ParentPhone, token);
         return result.IsSuccess

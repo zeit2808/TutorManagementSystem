@@ -9,6 +9,25 @@ namespace TutorManagement.Modules.Academics.Application.Teaching;
 public sealed class PeopleCatalog(ITeachingStore store, IAcademicsCodeGenerator codes, IClock clock,
     IStudentLinkStore? links = null)
 {
+    private const int MaxSimilar = 5;
+
+    /// <summary>
+    /// Profiles that may already be this student (same name or same parent phone, archived ones included), shown
+    /// before a hand-made profile is created. Only a hint: siblings share a phone and names repeat.
+    /// </summary>
+    public async Task<IReadOnlyList<SimilarStudentDto>> FindSimilarStudentsAsync(Guid centerId, string fullName,
+        string parentPhone, CancellationToken token)
+    {
+        if (links is null || !TeachingClass.IsValidName(fullName) ||
+            !ParentContact.TryNormalizePhone(parentPhone, out var phone)) return [];
+        var items = await links.ListSimilarStudentsAsync(centerId, fullName, phone, MaxSimilar, token);
+        if (items.Count == 0) return [];
+        var classes = (await links.ListActiveClassNamesAsync(centerId, items.Select(x => x.Id).ToArray(), token))
+            .ToLookup(x => x.StudentId, x => x.ClassName);
+        return items.Select(x => new SimilarStudentDto(x.Id, x.Code, x.FullName, x.ParentName, x.ParentPhone,
+            x.UserId.HasValue, x.IsActive, x.ParentPhone == phone, classes[x.Id].ToArray())).ToArray();
+    }
+
     /// <summary>
     /// Creates a student kept by the center with the next HS-000001 style code (D9); the parent name and mobile
     /// number are required (D5).

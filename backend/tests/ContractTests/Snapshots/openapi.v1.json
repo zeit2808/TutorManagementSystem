@@ -1787,6 +1787,48 @@
         },
         "type": "object"
       },
+      "TutorManagement_Modules_Academics_Application_Teaching_SimilarStudentDto": {
+        "additionalProperties": false,
+        "properties": {
+          "classNames": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "fullName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasAccount": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "parentName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "parentPhone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "samePhone": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_Modules_Academics_Application_Teaching_StudentDto": {
         "additionalProperties": false,
         "properties": {
@@ -2602,6 +2644,10 @@
       "TutorManagement_Modules_Academics_Contracts_Teaching_CreateStudentRequest": {
         "additionalProperties": false,
         "properties": {
+          "acknowledgeDuplicates": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "fullName": {
             "nullable": true,
             "type": "string"
@@ -2663,10 +2709,6 @@
           "parentPhone": {
             "nullable": true,
             "type": "string"
-          },
-          "studiedHereBefore": {
-            "nullable": true,
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -7262,6 +7304,37 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/TutorManagement_Modules_Academics_Application_Teaching_AttendanceRevisionDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiError"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "traceId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TutorManagement_WebApi_Responses_ApiResponse_System_Collections_Generic_IReadOnlyList_TutorManagement_Modules_Academics_Application_Teaching_SimilarStudentDto": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_Modules_Academics_Application_Teaching_SimilarStudentDto"
             },
             "nullable": true,
             "type": "array"
@@ -18865,7 +18938,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Collections_Generic_IReadOnlyList_TutorManagement_Modules_Academics_Application_Teaching_SimilarStudentDto"
                 }
               }
             },

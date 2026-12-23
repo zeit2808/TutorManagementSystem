@@ -22,6 +22,39 @@ public sealed class StudentLinkStore(AcademicsDbContext db) : IStudentLinkStore
                 EF.Functions.ILike(x.FullName, Escape(fullName), "\\"))
             .OrderBy(x => x.Code).FirstOrDefaultAsync(token);
 
+    public Task<bool> HasUnlinkedMatchAsync(Guid centerId, Guid classId, string fullName, string parentPhone,
+        CancellationToken token)
+    {
+        var name = Escape(TeachingClass.NormalizeName(fullName));
+        return db.Students.AnyAsync(x => x.CenterId == centerId && x.UserId == null && x.ArchivedAtUtc == null &&
+            EF.Functions.ILike(x.FullName, name, "\\") &&
+            (x.ParentPhone == parentPhone || db.Enrollments.Any(e => e.CenterId == centerId && e.ClassId == classId &&
+                e.StudentId == x.Id && e.WithdrawnAtUtc == null)), token);
+    }
+
+    public async Task<IReadOnlyList<Student>> ListSimilarStudentsAsync(Guid centerId, string fullName,
+        string parentPhone, int take, CancellationToken token)
+    {
+        var name = Escape(TeachingClass.NormalizeName(fullName));
+        return await db.Students.AsNoTracking()
+            .Where(x => x.CenterId == centerId && x.MergedIntoStudentId == null &&
+                (EF.Functions.ILike(x.FullName, name, "\\") || x.ParentPhone == parentPhone))
+            .OrderByDescending(x => EF.Functions.ILike(x.FullName, name, "\\") && x.ParentPhone == parentPhone)
+            .ThenByDescending(x => EF.Functions.ILike(x.FullName, name, "\\"))
+            .ThenBy(x => x.ArchivedAtUtc != null).ThenBy(x => x.Code)
+            .Take(take).ToArrayAsync(token);
+    }
+
+    public async Task<(string Name, string? Phone)?> FindCenterContactAsync(Guid centerId, CancellationToken token)
+    {
+        var row = await db.Database.SqlQueryRaw<ContactRow>(
+            "SELECT display_name AS \"Name\", contact_phone AS \"Phone\" FROM organization.centers WHERE id = @id",
+            new NpgsqlParameter("id", centerId)).SingleOrDefaultAsync(token);
+        return row is null ? null : (row.Name, string.IsNullOrWhiteSpace(row.Phone) ? null : row.Phone);
+    }
+
+    private sealed record ContactRow(string Name, string? Phone);
+
     public async Task<IReadOnlyList<Student>> ListUnlinkedEnrolledAsync(Guid centerId, Guid classId, CancellationToken token) =>
         await (from enrollment in db.Enrollments.AsNoTracking()
                join student in db.Students.AsNoTracking()

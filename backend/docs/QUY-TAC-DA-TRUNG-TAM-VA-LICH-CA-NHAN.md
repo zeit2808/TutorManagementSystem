@@ -175,14 +175,18 @@ Nguyên tắc: hồ sơ tạo tay **không cần email**; việc gắn tài kho�
 
 ### 11.3 Link mời vào lớp
 - Tạo ở trang lớp: hiệu lực **1 / 7 / 30 ngày** (mặc định 7), số lượt tối đa 1–500 hoặc không giới hạn (vẫn không vượt sĩ số). Mỗi link có **một mã 6 ký tự** (bỏ các ký tự dễ nhầm 0/O/1/I). Có thể **Đổi mã** (link giữ nguyên, mã cũ hết tác dụng) hoặc **Thu hồi**.
-- Em mở link → xem lớp, môn, giáo viên, lịch tuần, số chỗ còn → trả lời **"Bạn đã từng học ở trung tâm này chưa?"**:
-  - **"Rồi"** và tài khoản chưa có hồ sơ ở đây → bị chặn (`class_invite_use_activation_link`), hướng dẫn xin link kích hoạt riêng. Đây là chốt chặn chính để không sinh hồ sơ trùng.
-  - **"Chưa"** → nhập mã + họ tên + tên và SĐT phụ huynh → vào lớp, hồ sơ mới được tạo.
+- Em mở link → xem lớp, môn, giáo viên, lịch tuần, số chỗ còn → hệ thống tự xét theo tài khoản (từ 23/12/2026 không còn hỏi "Bạn đã từng học ở đây chưa?"):
   - Tài khoản đã có hồ sơ ở đây → không hỏi lại thông tin, chỉ nhập mã.
+  - Chưa có hồ sơ → nhập mã + họ tên + tên và SĐT phụ huynh → vào lớp, hồ sơ mới được tạo.
+  - Chưa có hồ sơ nhưng khớp một hồ sơ tạo tay **chưa có tài khoản, đang hoạt động** → bị chặn (`class_invite_use_activation_link`), kèm tên và SĐT liên hệ của trung tâm để xin link kích hoạt. "Khớp" là cùng họ tên **và** cùng SĐT phụ huynh (ở bất kỳ lớp nào), hoặc cùng họ tên với một em **đang học đúng lớp này** (dù khác SĐT). Hệ thống không tự gắn tài khoản: biết tên và SĐT chưa đủ để nhận hồ sơ.
 - Sai mã **5 lần** → khoá tài khoản đó trên link đó **15 phút** (`class_invite_locked`). Đúng mã thì bộ đếm về 0.
 - Trùng giờ với lớp khác **cùng trung tâm** → cảnh báo, em phải xác nhận mới vào (409 kèm danh sách). Trùng với trung tâm khác chỉ hiện thông tin.
-- Lưới an toàn: nếu em vẫn chọn "Chưa" dù đã có hồ sơ tạo tay cùng họ tên (không phân biệt hoa thường), hồ sơ mới mang cờ **SameName** ("Có thể trùng …") để trung tâm xem và gộp hoặc bỏ qua.
+- Lưới an toàn: nếu chỉ trùng họ tên (không phân biệt hoa thường) với hồ sơ tạo tay ở lớp khác, em vẫn vào lớp và hồ sơ mới mang cờ **SameName** ("Có thể trùng …") để trung tâm xem và gộp hoặc bỏ qua.
 - Mỗi lần vào lớp bằng link được ghi lại ("Vào lớp bằng link gần đây": hồ sơ mới?, có trùng lịch?).
+
+### 11.3b Tạo hồ sơ tay
+- Dành cho số ít em đăng ký tại trung tâm hoặc vào muộn khi link lớp đã hết hạn. Trang lớp có **"Thêm học sinh mới"**: tạo hồ sơ, ghi danh và lấy link kích hoạt trong một lượt.
+- `POST centers/{c}/students` trả 409 `student_possible_duplicate` kèm tối đa 5 hồ sơ trùng họ tên **hoặc** trùng SĐT phụ huynh (kể cả hồ sơ lưu trữ). Chỉ là cảnh báo: gửi lại với `acknowledgeDuplicates: true` để vẫn tạo (anh chị em dùng chung SĐT).
 
 ### 11.4 Gộp hồ sơ và gỡ tài khoản
 - **Gộp** (trang Học sinh → "Gộp / bỏ qua" trên hồ sơ có cờ): chọn hồ sơ giữ lại. Ghi danh, điểm danh, yêu cầu, thông báo đổi lịch và lịch sử vào lớp chuyển sang hồ sơ giữ lại; tài khoản (nếu chỉ hồ sơ bị gộp có) cũng chuyển sang; hồ sơ bị gộp được lưu trữ kèm con trỏ "Đã gộp vào hồ sơ khác" và không kích hoạt lại được. Tất cả trong một giao dịch.
@@ -204,6 +208,6 @@ Nguyên tắc: hồ sơ tạo tay **không cần email**; việc gắn tài kho�
 | | `POST centers/{c}/invite-links/{id}/revoke` · `recode` | |
 | | `GET centers/{c}/class-invite-joins?classId=` | |
 | Học sinh | `GET student-activation/{token}` · `POST …/accept` · `POST …/decline` | Role Student |
-| | `GET class-invites/{token}` · `POST …/join` | 409 khi trùng lịch, 429 khi bị khoá |
+| | `GET class-invites/{token}` · `POST …/join` | 409 khi trùng lịch, 422 khi khớp hồ sơ tạo tay, 429 khi bị khoá |
 
 Bảng mới (schema `academics`): `student_activation_links`, `class_invite_links`, `class_invite_attempts`, `class_invite_joins`; cột mới ở `students`: `merged_into_student_id`, `duplicate_candidate_id`, `duplicate_reason`. Migration: `20261023054606_StudentActivationAndClassInvites` — chạy DbMigrator trước khi start API.

@@ -59,6 +59,10 @@ public sealed class StudentDto
     };
 }
 
+/// <summary>An existing profile that may be the student about to be created by hand.</summary>
+public sealed record SimilarStudentDto(Guid Id, string Code, string FullName, string? ParentName, string? ParentPhone,
+    bool HasAccount, bool IsActive, bool SamePhone, IReadOnlyList<string> ClassNames);
+
 public sealed class TeacherDto
 {
     public Guid Id { get; set; }
