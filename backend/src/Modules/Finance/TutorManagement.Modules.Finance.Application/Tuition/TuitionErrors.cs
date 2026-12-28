@@ -25,6 +25,12 @@ public static class TuitionErrors
         "amount");
     public static readonly Error ChargeEnded = new("tuition_charge_ended",
         "The student left during this cycle; its amount is already settled.");
+    public static readonly Error CycleNotRunning = new("tuition_cycle_not_running",
+        "The class has no running cycle with a fee to correct.", "correctCurrentCycle");
+    public static readonly Error CyclePaid = new("tuition_cycle_paid",
+        "Money was already collected for the running cycle; its fee can no longer be corrected.", "correctCurrentCycle");
+    public static readonly Error CycleReduced = new("tuition_cycle_reduced",
+        "A charge of the running cycle was reduced for missed sessions; remove the reduction first.", "correctCurrentCycle");
     public static readonly Error StudentUnavailable = new("tuition_student_merged",
         "The profile was merged into another one; record money on the kept profile.");
     public static readonly Error NotEnrolled = new("tuition_not_enrolled", "The student has never been in this class.");

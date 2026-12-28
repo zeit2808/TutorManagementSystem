@@ -81,7 +81,19 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        return Done(await workflow.SetFeeAsync(centerId, classId, request.MonthlyFee, actor, token));
+        return Done(await workflow.SetFeeAsync(centerId, classId, request.MonthlyFee, request.CorrectCurrentCycle, actor, token));
+    }
+
+    /// <summary>What setting this fee would do (who is billed how much), without saving anything.</summary>
+    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("classes/{classId:guid}/fee/preview"),
+     Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<ClassFeePreviewDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewFee(Guid centerId, Guid classId, [FromBody] SetClassFeeRequest request,
+        CancellationToken token)
+    {
+        if (!TryGetActor(out var actor)) return InvalidIdentity();
+        return Done(await workflow.PreviewFeeAsync(centerId, classId, request.MonthlyFee, request.CorrectCurrentCycle, actor,
+            token));
     }
 
     /// <summary>status: All, Open (still owed), Overdue, Paid, Missed (has missed sessions, H18).</summary>

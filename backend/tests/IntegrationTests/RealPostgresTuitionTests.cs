@@ -212,16 +212,80 @@ public sealed class RealPostgresTuitionTests
             // ---- fees: a change applies from the next cycle; a class's first fee covers the running cycle ----
             await using (var db = new FinanceDbContext(financeOptions))
             {
-                Assert.Equal(TuitionErrors.InvalidFee, (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 850_500, owner.Id, default)).Error);
-                var row = (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 900_000, owner.Id, default)).Value;
+                Assert.Equal(TuitionErrors.InvalidFee, (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 850_500, false, owner.Id, default)).Error);
+                var row = (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 900_000, false, owner.Id, default)).Value;
                 Assert.Equal(800_000, row.CurrentFee);
                 Assert.Equal(900_000, row.NextFee);
                 Assert.Equal(new DateOnly(2026, 4, 15), row.NextFeeFrom);
-                var t2Row = (await Workflow(db).SetFeeAsync(center.Id, t2.Id, 500_000, owner.Id, default)).Value;
+                var t2Row = (await Workflow(db).SetFeeAsync(center.Id, t2.Id, 500_000, false, owner.Id, default)).Value;
                 Assert.Equal(500_000, t2Row.CurrentFee);
                 Assert.Equal(new DateOnly(2026, 3, 20), t2Row.CurrentPeriodStart);
                 var dungAccount = (await Workflow(db).StudentAccountAsync(center.Id, dung.Id, default)).Value;
                 Assert.Equal(500_000, Assert.Single(dungAccount.Charges).Amount); // 20/02–19/03 is not billed back
+            }
+
+            // ---- H19: a fee entered wrong is previewed, then the running cycle is billed again while nothing is collected ----
+            await using (var db = new FinanceDbContext(financeOptions))
+            {
+                var preview = (await Workflow(db).PreviewFeeAsync(center.Id, t9a.Id, 600_000, true, owner.Id, default)).Value;
+                Assert.Equal(new DateOnly(2026, 3, 15), preview.AppliesFrom);
+                Assert.Equal(900_000, preview.NextFee);                  // set for the next cycle on purpose: kept
+                Assert.Equal(3, preview.Charges.Count);
+                Assert.Equal(2_133_000, preview.TotalBefore);            // 800k + 800k + 533k
+                Assert.Equal(1_600_000, preview.TotalAfter);             // 600k + 600k + 600k × 2/3
+                var later = (await Workflow(db).PreviewFeeAsync(center.Id, t9a.Id, 950_000, false, owner.Id, default)).Value;
+                Assert.Empty(later.Charges);
+                Assert.Equal(new DateOnly(2026, 4, 15), later.AppliesFrom);
+                var untouched = (await Workflow(db).ListClassFeesAsync(center.Id, default)).Single(x => x.ClassId == t9a.Id);
+                Assert.Equal(2_133_000, untouched.CurrentCycleBilled);   // a preview saves nothing
+                Assert.Equal(2, untouched.History.Count);
+                Assert.True(untouched.CanCorrectCurrentFee);
+
+                clock.Now = clock.Now.AddMinutes(1);
+                var fixedRow = (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 600_000, true, owner.Id, default)).Value;
+                Assert.Equal((600_000L, 900_000L), (fixedRow.CurrentFee!.Value, fixedRow.NextFee!.Value));
+                Assert.Equal(1_600_000, fixedRow.CurrentCycleBilled);
+                var emFixed = Assert.Single((await Workflow(db).ListChargesAsync(center.Id, "All", null, em.Id, null, 1, 10, default)).Items);
+                Assert.Equal(400_000, emFixed.Amount);
+                Assert.Equal(new DateOnly(2026, 3, 27), emFixed.DueDate); // the due date does not move
+                var anFixed = (await Workflow(db).ListChargesAsync(center.Id, "All", null, an.Id, null, 1, 10, default)).Items;
+                Assert.Equal([800_000L, 800_000L, 600_000L], anFixed.OrderBy(x => x.CycleNumber).Select(x => x.Amount));
+                clock.Now = clock.Now.AddMinutes(1);
+                await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 800_000, true, owner.Id, default);
+
+                // First fee of t2 was set today, inside its cycle: the corrected fee must also hold for the next cycle.
+                clock.Now = clock.Now.AddMinutes(1);
+                var t2Fixed = (await Workflow(db).SetFeeAsync(center.Id, t2.Id, 450_000, true, owner.Id, default)).Value;
+                Assert.Equal(450_000, t2Fixed.CurrentFee);
+                Assert.Null(t2Fixed.NextFee);
+                clock.Now = Local(4, 20, 9);
+                var nextCycle = (await Workflow(db).PreviewFeeAsync(center.Id, t2.Id, 450_000, false, owner.Id, default)).Value;
+                Assert.Equal(450_000, nextCycle.CurrentFee);
+                clock.Now = Local(3, 20, 9);
+
+                // A discount stopped after the cycle was billed still counts; a reduction must be removed first.
+                var discounted = (await Workflow(db).AddDiscountAsync(center.Id, dung.Id, t2.Id, "Percent", 10,
+                    new DateOnly(2026, 3, 1), null, "Con giáo viên", owner.Id, default)).Value;
+                var dungCharge = Assert.Single(discounted.Charges);
+                Assert.Equal(405_000, dungCharge.Amount);
+                clock.Now = Local(3, 20, 10);
+                await Workflow(db).RevokeDiscountAsync(center.Id, Assert.Single(discounted.Discounts).Id, owner.Id, default);
+                await Workflow(db).AdjustChargeAsync(center.Id, dungCharge.Id, 5_000, 1, "Nghỉ một buổi", owner.Id, default);
+                Assert.Equal(TuitionErrors.CycleReduced, (await Workflow(db).SetFeeAsync(center.Id, t2.Id, 500_000, true, owner.Id, default)).Error);
+                await Workflow(db).AdjustChargeAsync(center.Id, dungCharge.Id, 0, null, null, owner.Id, default);
+                await db.TuitionCharges.Where(x => x.Id == dungCharge.Id)
+                    .ExecuteUpdateAsync(x => x.SetProperty(c => c.RemindedAtUtc, clock.Now));
+                db.ChangeTracker.Clear();                                // as a new request would read it
+                await db.PaymentIntents.AddAsync(PaymentIntent.Create(center.Id, dung.Id, PaymentCode.New(), 405_000, [dungCharge.Id],
+                    BankSettings(center.Id, owner.Id, clock.Now), owner.Id, clock.Now));
+                await db.SaveChangesAsync();
+                clock.Now = clock.Now.AddMinutes(1);
+                Assert.True((await Workflow(db).SetFeeAsync(center.Id, t2.Id, 500_000, true, owner.Id, default)).IsSuccess);
+                var dungFixed = Assert.Single((await Workflow(db).StudentAccountAsync(center.Id, dung.Id, default)).Value.Charges);
+                Assert.Equal(450_000, dungFixed.Amount);
+                Assert.Null(dungFixed.RemindedAtUtc);                    // the old reminder named the wrong amount
+                Assert.Empty(await new TuitionStore(db, clock, services).ListPendingPaymentIntentsAsync(center.Id, dung.Id, default));
+                clock.Now = Local(3, 20, 9);
             }
 
             // ---- receipts: oldest first, partial, credit, replay, void ----
@@ -248,6 +312,16 @@ public sealed class RealPostgresTuitionTests
                 Assert.Equal("HS000001 HOC PHI", account.TransferContent);
                 Assert.Equal(TuitionErrors.InvalidReceivedOn, (await Workflow(db).RecordPaymentAsync(center.Id, an.Id, 1000, "Cash",
                     new DateOnly(2026, 3, 21), null, null, null, null, owner.Id, default)).Error);
+            }
+
+            // ---- H19: once money of the running cycle was collected, its fee stays ----
+            await using (var db = new FinanceDbContext(financeOptions))
+            {
+                Assert.Equal(TuitionErrors.CyclePaid, (await Workflow(db).SetFeeAsync(center.Id, t9a.Id, 700_000, true, owner.Id, default)).Error);
+                Assert.Equal(TuitionErrors.CyclePaid, (await Workflow(db).PreviewFeeAsync(center.Id, t9a.Id, 700_000, true, owner.Id, default)).Error);
+                var row = (await Workflow(db).ListClassFeesAsync(center.Id, default)).Single(x => x.ClassId == t9a.Id);
+                Assert.False(row.CanCorrectCurrentFee);
+                Assert.Equal("tuition_cycle_paid", row.CorrectionBlock);
             }
 
             // ---- discount from cycle 2 reprices billed cycles; the center's reduction for a missed session ----
@@ -332,6 +406,7 @@ public sealed class RealPostgresTuitionTests
                 DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = @c);
                 DELETE FROM finance.receipts WHERE center_id = @c;
                 DELETE FROM finance.receipt_counters WHERE center_id = @c;
+                DELETE FROM finance.payment_intents WHERE center_id = @c;
                 DELETE FROM finance.tuition_charges WHERE center_id = @c;
                 DELETE FROM finance.tuition_discounts WHERE center_id = @c;
                 DELETE FROM finance.class_billing_anchors WHERE center_id = @c;
@@ -355,6 +430,13 @@ public sealed class RealPostgresTuitionTests
             cleanup.Parameters.AddWithValue("an", anUser.Id);
             await cleanup.ExecuteNonQueryAsync();
         }
+    }
+
+    private static FinanceSettings BankSettings(Guid centerId, Guid actorId, DateTimeOffset now)
+    {
+        var settings = FinanceSettings.Default(centerId);
+        settings.Update("970423", "00000000001", "TRUNG TAM TEST", 7, true, actorId, now);
+        return settings;
     }
 
     private sealed class MutableClock(DateTimeOffset now) : IClock

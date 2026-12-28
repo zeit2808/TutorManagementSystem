@@ -53,6 +53,15 @@ public sealed class ClassFee : Entity<Guid>
         return first is not null && first.EffectiveFrom <= cycleEnd ? first : null;
     }
 
+    /// <summary>The fee that applies from here on, or null when none was ever set.</summary>
+    public static ClassFee? Latest(IReadOnlyList<ClassFee> history)
+    {
+        ClassFee? best = null;
+        foreach (var fee in history)
+            if (best is null || IsLater(fee, best)) best = fee;
+        return best;
+    }
+
     private static bool IsLater(ClassFee a, ClassFee b) =>
         a.EffectiveFrom > b.EffectiveFrom || (a.EffectiveFrom == b.EffectiveFrom && a.CreatedAtUtc > b.CreatedAtUtc);
 

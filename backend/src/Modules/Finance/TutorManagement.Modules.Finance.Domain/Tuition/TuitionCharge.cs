@@ -119,6 +119,24 @@ public sealed class TuitionCharge : Entity<Guid>
     }
 
     /// <summary>
+    /// H19: the class fee was entered wrong and nothing of this cycle has been collected yet. Join share, discounts and
+    /// due date stay as they were; a reminder already sent named the wrong amount, so another one may go out.
+    /// </summary>
+    public void CorrectFee(long monthlyFee, IEnumerable<TuitionDiscount> discounts)
+    {
+        if (!TuitionMath.IsValidFee(monthlyFee)) throw new ArgumentOutOfRangeException(nameof(monthlyFee));
+        if (EndedOn is not null || AdjustmentAmount > 0)
+            throw new InvalidOperationException("The cycle ended early or was reduced.");
+        MonthlyFee = monthlyFee;
+        ListAmount = JoinSessions is { } part && PeriodSessions is { } whole
+            ? TuitionMath.Prorate(monthlyFee, part, whole) : monthlyFee;
+        DiscountAmount = TuitionDiscount.Total(discounts.Where(x => x.CountsFor(PeriodStart, CreatedAtUtc)), ListAmount);
+        Amount = ListAmount - DiscountAmount;
+        RemindedAtUtc = null;
+        Version++;
+    }
+
+    /// <summary>
     /// H18: the center chose to reduce this cycle for missed sessions (never automatic). Replaces any earlier
     /// reduction; zero removes it. A reason is always kept.
     /// </summary>

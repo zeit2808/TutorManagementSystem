@@ -25,6 +25,7 @@ Liên quan: `REVIEW-NGHIEP-VU-BACKEND.md` mục 6.4; lương giáo viên làm đ
 | H16 | Tiền tệ | VND, làm tròn 1.000đ. Hoá đơn điện tử / thuế: ngoài phạm vi |
 | H17 | Lương giáo viên | Đợt sau |
 | H18 | Buổi nghỉ (chốt 23/10) | Hệ thống **không tự trừ** tiền. Mỗi khoản thu hiện **các buổi nghỉ** của kỳ: em vắng có phép, vắng không phép (theo phiếu điểm danh đã nộp), buổi trung tâm huỷ / không diễn ra (ghi rõ đã có buổi bù hay chưa). Chủ / quản lý **tự quyết** có giảm không: "Giảm học phí kỳ này" với số buổi được giảm (gợi ý = số buổi × học phí kỳ ÷ số buổi của kỳ, sửa được) và **lý do bắt buộc**. Sửa hoặc bỏ được về 0. Nếu kỳ đã đóng đủ, phần giảm thành **số dư** trừ vào kỳ sau. Không áp dụng cho kỳ đã kết thúc sớm (em đã nghỉ học) |
+| H19 | Nhập nhầm giá (chốt 28/12) | Trước khi lưu, màn hình **xem trước** ai bị tính bao nhiêu và phải xác nhận. Chủ / quản lý được **sửa giá của kỳ đang chạy** khi kỳ đó **chưa thu đồng nào**: các khoản được tính lại theo giá mới (giữ tỉ lệ vào giữa kỳ, miễn giảm và hạn đóng), mã QR cũ bị huỷ, email nhắc được gửi lại với số đúng. Mức đã đặt cho kỳ sau giữ nguyên. Không sửa được khi đã có tiền của kỳ đó (kể cả số dư tự trừ), hoặc khi còn khoản đang giảm theo H18 (bỏ giảm trước). Khoản của em đã nghỉ giữa kỳ không đổi |
 
 ## 2. Ví dụ quy tắc H7 (800.000đ/tháng, em nghỉ giữa tháng thứ 2)
 
@@ -41,7 +42,7 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 
 ## 3. Thiết kế
 
-- **Học phí lớp** (`class_fees`): lịch sử giá theo `effective_from`. Kỳ dùng giá có `effective_from` ≤ ngày đầu kỳ. Lần đặt giá **đầu tiên** cũng áp dụng cho kỳ đang chạy (kỳ chứa ngày đặt giá) để không bỏ sót tháng hiện tại; các kỳ trước đó không bị truy thu.
+- **Học phí lớp** (`class_fees`): lịch sử giá theo `effective_from`. Kỳ dùng giá có `effective_from` ≤ ngày đầu kỳ. Lần đặt giá **đầu tiên** cũng áp dụng cho kỳ đang chạy (kỳ chứa ngày đặt giá) để không bỏ sót tháng hiện tại; các kỳ trước đó không bị truy thu. Sửa giá (H19) không sửa dòng cũ mà thêm dòng mới có `effective_from` = ngày đầu kỳ đang chạy, và thêm một dòng từ hôm nay nếu giá nhầm đang là giá của cả kỳ sau.
 - **Khoản thu** (`tuition_charges`): một dòng / (ghi danh, số kỳ), unique. Số tiền = giá − miễn giảm (làm tròn 1.000đ, không âm). Hạn = đầu kỳ + số ngày hạn. Rời giữa kỳ → `amount` hạ bằng số đã đóng, lưu `sessions_attended/sessions_in_period/partial_value`.
 - **Biên lai** (`receipts` + `receipt_allocations`): tổng tiền phân bổ vào các khoản (cũ nhất trước, hoặc theo khoản chọn); phần chưa phân bổ là **số dư** và tự phân bổ vào khoản mới. Huỷ biên lai bỏ các phân bổ của nó, rồi phân bổ lại số dư còn lại.
 - **Đồng bộ** (`TuitionSync`): tính kỳ từ dữ liệu Academics (ghi danh, buổi học, hồ sơ) mỗi khi xem học phí và mỗi ngày ở Worker; idempotent nhờ unique + advisory lock theo trung tâm. Hồ sơ đã gộp (M3): khoản thu theo ghi danh nên tự đi theo hồ sơ giữ lại; biên lai của hồ sơ bị gộp được chuyển sang.
@@ -54,7 +55,8 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 | Method & route | Quyền | Ghi chú |
 |---|---|---|
 | `GET centers/{c}/tuition/summary` | Chủ, quản lý, nhân viên | Còn phải thu, quá hạn, đã thu tháng này, số dư |
-| `GET centers/{c}/tuition/classes` · `PUT centers/{c}/classes/{id}/fee` | Xem: 3 vai trò · Đặt: chủ, quản lý | `{monthlyFee}` |
+| `GET centers/{c}/tuition/classes` · `PUT centers/{c}/classes/{id}/fee` | Xem: 3 vai trò · Đặt: chủ, quản lý | `{monthlyFee, correctCurrentCycle?}`; `true` = sửa cả kỳ đang chạy (H19). Lỗi 422: `tuition_cycle_paid`, `tuition_cycle_reduced`, `tuition_cycle_not_running` |
+| `POST centers/{c}/classes/{id}/fee/preview` | Chủ, quản lý | Cùng body với `PUT …/fee`; trả các khoản sẽ lập / sửa và tổng tiền, **không lưu gì** |
 | `GET centers/{c}/tuition/charges?status=All\|Open\|Overdue\|Paid\|Missed&classId&studentId&search&page` | 3 vai trò | Kèm buổi nghỉ của từng kỳ |
 | `PUT centers/{c}/tuition/charges/{id}/adjustment` | Chủ, quản lý | H18 `{amount, sessions, reason}`; amount 0 = bỏ giảm |
 | `GET centers/{c}/students/{id}/tuition` | 3 vai trò | Các kỳ, biên lai, miễn giảm, số dư, VietQR |

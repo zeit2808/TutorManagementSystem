@@ -1,7 +1,11 @@
 namespace TutorManagement.Modules.Finance.Contracts.Tuition;
 
-/// <summary>Monthly fee in VND (multiple of 1,000). Applies from the next cycle; the first fee also covers the running one.</summary>
-public sealed record SetClassFeeRequest(long MonthlyFee);
+/// <summary>
+/// Monthly fee in VND (multiple of 1,000). Applies from the next cycle; the first fee also covers the running one.
+/// <c>correctCurrentCycle</c> fixes a fee entered wrong: the running cycle is billed again at this fee, only while
+/// nothing of it has been collected.
+/// </summary>
+public sealed record SetClassFeeRequest(long MonthlyFee, bool CorrectCurrentCycle = false);
 
 /// <summary>
 /// Money received from one student. <c>chargeIds</c> are paid first, then the oldest open charges; anything left is

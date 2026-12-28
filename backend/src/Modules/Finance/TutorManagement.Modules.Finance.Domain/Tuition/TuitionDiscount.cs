@@ -67,6 +67,11 @@ public sealed class TuitionDiscount : Entity<Guid>
     public bool AppliesTo(DateOnly cycleStart) =>
         RevokedAtUtc is null && FromDate <= cycleStart && (ToDate is null || ToDate >= cycleStart);
 
+    /// <summary>Counted in a cycle billed at <paramref name="billedAtUtc"/>: stopping it later does not take it back.</summary>
+    public bool CountsFor(DateOnly cycleStart, DateTimeOffset billedAtUtc) =>
+        (RevokedAtUtc is null || RevokedAtUtc > billedAtUtc) && FromDate <= cycleStart &&
+        (ToDate is null || ToDate >= cycleStart);
+
     public void Revoke(Guid actorId, DateTimeOffset now)
     {
         if (RevokedAtUtc is not null) return;
