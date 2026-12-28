@@ -201,7 +201,48 @@ public sealed class ClassFeeRowDto
     public int ActiveStudents { get; set; }
     public long CurrentCycleBilled { get; set; }
     public long CurrentCyclePaid { get; set; }
+    /// <summary>H19: the running cycle's fee can still be corrected.</summary>
+    public bool CanCorrectCurrentFee { get; set; }
+    /// <summary>Why it cannot: the error code setting it would return.</summary>
+    public string? CorrectionBlock { get; set; }
     public List<ClassFeeHistoryDto> History { get; set; } = [];
+}
+
+/// <summary>What setting a class fee would do, before anything is saved (H19).</summary>
+public sealed class ClassFeePreviewDto
+{
+    public Guid ClassId { get; set; }
+    public string ClassName { get; set; } = string.Empty;
+    public long MonthlyFee { get; set; }
+    /// <summary>Fee of the running cycle after the change; null when the class has not started.</summary>
+    public long? CurrentFee { get; set; }
+    /// <summary>First day of the first cycle billed at this fee; null when the class has not started.</summary>
+    public DateOnly? AppliesFrom { get; set; }
+    public DateOnly? CurrentPeriodStart { get; set; }
+    public DateOnly? CurrentPeriodEnd { get; set; }
+    /// <summary>A different fee that starts with the next cycle.</summary>
+    public long? NextFee { get; set; }
+    public DateOnly? NextFeeFrom { get; set; }
+    public int ActiveStudents { get; set; }
+    public long TotalBefore { get; set; }
+    public long TotalAfter { get; set; }
+    /// <summary>Charges of the running cycle that would be created or changed.</summary>
+    public List<ClassFeePreviewChargeDto> Charges { get; set; } = [];
+}
+
+public sealed class ClassFeePreviewChargeDto
+{
+    public Guid StudentId { get; set; }
+    public string StudentCode { get; set; } = string.Empty;
+    public string StudentName { get; set; } = string.Empty;
+    /// <summary>Null for a charge that does not exist yet.</summary>
+    public long? AmountBefore { get; set; }
+    public long Amount { get; set; }
+    public long DiscountAmount { get; set; }
+    public int? JoinSessions { get; set; }
+    public int? PeriodSessions { get; set; }
+    public DateOnly DueDate { get; set; }
+    public bool Overdue { get; set; }
 }
 
 public sealed class TuitionSummaryDto

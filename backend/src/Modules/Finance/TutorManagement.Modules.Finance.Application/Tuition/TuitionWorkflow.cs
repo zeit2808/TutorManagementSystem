@@ -129,9 +129,12 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
 
     // ---------------- commands ----------------
 
-    /// <summary>H3: a new fee applies from the next cycle; the first fee of a class also covers the running cycle.</summary>
-    public async Task<Result<ClassFeeRowDto>> SetFeeAsync(Guid centerId, Guid classId, long monthlyFee, Guid actorId,
-        CancellationToken token)
+    /// <summary>
+    /// H3: a new fee applies from the next cycle; the first fee of a class also covers the running cycle.
+    /// H19: <paramref name="correctCurrentCycle"/> bills the running cycle again while nothing of it was collected.
+    /// </summary>
+    public async Task<Result<ClassFeeRowDto>> SetFeeAsync(Guid centerId, Guid classId, long monthlyFee,
+        bool correctCurrentCycle, Guid actorId, CancellationToken token)
     {
         if (!TuitionMath.IsValidFee(monthlyFee)) return Result<ClassFeeRowDto>.Failure(TuitionErrors.InvalidFee);
         await using var guard = await store.BeginCenterGuardAsync(centerId, token);
@@ -139,19 +142,90 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         if (!ledger.Classes.TryGetValue(classId, out var cls)) return Result<ClassFeeRowDto>.Failure(TuitionErrors.NotFound);
         var now = clock.UtcNow;
         var today = FinanceTime.LocalDate(now);
-        var latest = ledger.FeeHistory(classId).OrderByDescending(x => x.EffectiveFrom).ThenByDescending(x => x.CreatedAtUtc)
-            .FirstOrDefault();
-        if (latest is null || latest.MonthlyFee != monthlyFee)
-        {
-            var fee = ClassFee.Create(centerId, classId, monthlyFee, today, actorId, now);
-            ledger.Fees.Add(fee);
-            await store.AddAsync(fee, token);
-        }
-        ledger.Sync(today, now);
+        var change = ChangeFee(ledger, classId, monthlyFee, correctCurrentCycle, actorId, today, now);
+        if (change.IsFailure) return Result<ClassFeeRowDto>.Failure(change.Error);
+        foreach (var fee in change.Value.Fees) await store.AddAsync(fee, token);
+        if (change.Value.Corrected.Count > 0) await CancelIntentsAsync(centerId, change.Value.Corrected, now, token);
         await PersistAsync(ledger, token);
         await guard.CommitAsync(token);
         var names = await users.GetDisplayNamesAsync(ledger.Fees.Select(x => x.CreatedByUserId).Distinct(), token);
         return Result<ClassFeeRowDto>.Success(ClassRow(ledger, cls, today, names));
+    }
+
+    /// <summary>H19: what <see cref="SetFeeAsync"/> would do with the same values, worked out on a snapshot. Saves nothing.</summary>
+    public async Task<Result<ClassFeePreviewDto>> PreviewFeeAsync(Guid centerId, Guid classId, long monthlyFee,
+        bool correctCurrentCycle, Guid actorId, CancellationToken token)
+    {
+        if (!TuitionMath.IsValidFee(monthlyFee)) return Result<ClassFeePreviewDto>.Failure(TuitionErrors.InvalidFee);
+        store.Detach();
+        await using var snapshot = await store.BeginSnapshotAsync(token);
+        var ledger = await CenterLedger.LoadAsync(centerId, store, reader, token);
+        if (!ledger.Classes.TryGetValue(classId, out var cls)) return Result<ClassFeePreviewDto>.Failure(TuitionErrors.NotFound);
+        var now = clock.UtcNow;
+        var today = FinanceTime.LocalDate(now);
+        ledger.Sync(today, now);
+        var before = ledger.CurrentCharges(classId, today).ToDictionary(x => x.Id, x => x.Amount);
+        var change = ChangeFee(ledger, classId, monthlyFee, correctCurrentCycle, actorId, today, now);
+        if (change.IsFailure) return Result<ClassFeePreviewDto>.Failure(change.Error);
+        var row = ClassRow(ledger, cls, today, new Dictionary<Guid, string>());
+        var after = ledger.CurrentCharges(classId, today);
+        var items = after.Where(x => !before.TryGetValue(x.Id, out var old) || old != x.Amount).Select(x =>
+        {
+            var student = ledger.FindStudent(x.StudentId);
+            return new ClassFeePreviewChargeDto
+            {
+                StudentId = x.StudentId, StudentCode = student?.Code ?? string.Empty,
+                StudentName = student?.FullName ?? string.Empty,
+                AmountBefore = before.TryGetValue(x.Id, out var old) ? old : null, Amount = x.Amount,
+                DiscountAmount = x.DiscountAmount, JoinSessions = x.JoinSessions, PeriodSessions = x.PeriodSessions,
+                DueDate = x.DueDate, Overdue = ledger.ChargeStatus(x, today) == "Overdue"
+            };
+        }).OrderBy(x => x.StudentName, StringComparer.CurrentCulture).ToList();
+        return Result<ClassFeePreviewDto>.Success(new ClassFeePreviewDto
+        {
+            ClassId = classId, ClassName = cls.Name, MonthlyFee = monthlyFee,
+            CurrentFee = row.CurrentPeriodStart is null ? null : row.CurrentFee,
+            AppliesFrom = row.CurrentPeriodStart is null ? null
+                : row.CurrentFee == monthlyFee ? row.CurrentPeriodStart : row.CurrentPeriodEnd?.AddDays(1),
+            CurrentPeriodStart = row.CurrentPeriodStart, CurrentPeriodEnd = row.CurrentPeriodEnd,
+            NextFee = row.NextFee, NextFeeFrom = row.NextFeeFrom, ActiveStudents = row.ActiveStudents,
+            TotalBefore = before.Values.Sum(), TotalAfter = after.Sum(x => x.Amount), Charges = items
+        });
+    }
+
+    private static Result<(IReadOnlyList<ClassFee> Fees, IReadOnlyList<TuitionCharge> Corrected)> ChangeFee(
+        CenterLedger ledger, Guid classId, long monthlyFee, bool correctCurrentCycle, Guid actorId, DateOnly today,
+        DateTimeOffset now)
+    {
+        if (correctCurrentCycle)
+        {
+            // Bill up to today first, so a cycle that started since the last read is corrected too.
+            ledger.Sync(today, now);
+            return ledger.CorrectionBlock(classId, today) is { } block
+                ? Result<(IReadOnlyList<ClassFee>, IReadOnlyList<TuitionCharge>)>.Failure(block)
+                : Result<(IReadOnlyList<ClassFee>, IReadOnlyList<TuitionCharge>)>.Success(
+                    ledger.CorrectCurrentFee(classId, monthlyFee, actorId, today, now));
+        }
+        ClassFee[] added = [];
+        if (ClassFee.Latest(ledger.FeeHistory(classId))?.MonthlyFee != monthlyFee)
+        {
+            added = [ClassFee.Create(ledger.CenterId, classId, monthlyFee, today, actorId, now)];
+            ledger.Fees.AddRange(added);
+        }
+        ledger.Sync(today, now);
+        return Result<(IReadOnlyList<ClassFee>, IReadOnlyList<TuitionCharge>)>.Success((added, []));
+    }
+
+    /// <summary>QR codes made before a correction carry the wrong amount; money sent to them is still recognised.</summary>
+    private async Task CancelIntentsAsync(Guid centerId, IReadOnlyList<TuitionCharge> charges, DateTimeOffset now,
+        CancellationToken token)
+    {
+        var ids = charges.Select(x => x.Id).ToHashSet();
+        var students = (await store.ListPendingIntentsOfCenterAsync(centerId, token))
+            .Where(x => x.ChargeIds.Any(ids.Contains)).Select(x => x.StudentId).Distinct();
+        foreach (var studentId in students)
+            foreach (var intent in await store.ListPendingPaymentIntentsAsync(centerId, studentId, token))
+                if (intent.ChargeIds.Any(ids.Contains)) intent.Cancel(now);
     }
 
     public async Task<Result<ReceiptDto>> RecordPaymentAsync(Guid centerId, Guid studentId, long amount, string? method,
@@ -400,8 +474,10 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         var cycle = ledger.CurrentCycle(cls.Id, today);
         var latest = history.FirstOrDefault();
         var current = cycle is { } c ? ClassFee.ForCycle(history, c.Start, c.End) : latest;
-        var next = cycle is { } running && latest is not null && latest.EffectiveFrom > running.Start && latest != current
-            ? latest : null;
+        // The same amount again is not a change (a corrected fee leaves such a row for the next cycle).
+        var next = cycle is { } running && latest is not null && latest.EffectiveFrom > running.Start &&
+            latest.MonthlyFee != current?.MonthlyFee ? latest : null;
+        var block = ledger.CorrectionBlock(cls.Id, today);
         var billed = cycle is { } now ? ledger.Charges.Where(x => x.ClassId == cls.Id && x.PeriodStart == now.Start).ToArray() : [];
         return new ClassFeeRowDto
         {
@@ -410,6 +486,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
             FirstSessionDate = ledger.FirstSessionDate(cls.Id), CurrentPeriodStart = cycle?.Start, CurrentPeriodEnd = cycle?.End,
             ActiveStudents = ledger.Enrollments.Count(x => x.ClassId == cls.Id && x.WithdrawnAtUtc is null),
             CurrentCycleBilled = billed.Sum(x => x.Amount), CurrentCyclePaid = billed.Sum(x => Math.Min(x.Amount, ledger.PaidFor(x.Id))),
+            CanCorrectCurrentFee = block is null, CorrectionBlock = block?.Code,
             History = history.Select(x => new ClassFeeHistoryDto
             {
                 MonthlyFee = x.MonthlyFee, EffectiveFrom = x.EffectiveFrom, CreatedAtUtc = x.CreatedAtUtc,

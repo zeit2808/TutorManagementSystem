@@ -1,4 +1,5 @@
 using TutorManagement.Modules.Finance.Domain.Tuition;
+using TutorManagement.SharedKernel.Primitives;
 
 namespace TutorManagement.Modules.Finance.Application.Tuition;
 
@@ -323,6 +324,47 @@ public sealed class CenterLedger
         }
         foreach (var studentId in touched.Concat(Receipts.Where(x => x.Unallocated > 0).Select(x => x.StudentId)).Distinct())
             SpreadCredit(studentId, now);
+    }
+
+    /// <summary>Charges of the cycle running today for a class.</summary>
+    public TuitionCharge[] CurrentCharges(Guid classId, DateOnly today) => CurrentCycle(classId, today) is { } cycle
+        ? Charges.Where(x => x.ClassId == classId && x.PeriodStart == cycle.Start).ToArray() : [];
+
+    /// <summary>H19: why the running cycle's fee cannot be corrected, or null when it can.</summary>
+    public Error? CorrectionBlock(Guid classId, DateOnly today)
+    {
+        if (CurrentCycle(classId, today) is not { } cycle ||
+            ClassFee.ForCycle(FeeHistory(classId), cycle.Start, cycle.End) is null) return TuitionErrors.CycleNotRunning;
+        var charges = CurrentCharges(classId, today);
+        if (charges.Any(x => PaidFor(x.Id) > 0)) return TuitionErrors.CyclePaid;
+        return charges.Any(x => x.EndedOn is null && x.AdjustmentAmount > 0) ? TuitionErrors.CycleReduced : null;
+    }
+
+    /// <summary>
+    /// H19: the running cycle was billed at a fee entered wrong. Adds fee rows (history is never edited) so this cycle
+    /// uses <paramref name="monthlyFee"/>, and rewrites its open charges. A different fee already set for the next cycle
+    /// stays. Charges of students who left owe nothing and are left alone. Call after <see cref="Sync"/> and only when
+    /// <see cref="CorrectionBlock"/> is null; returns the rows to store and the charges changed.
+    /// </summary>
+    public (IReadOnlyList<ClassFee> Fees, IReadOnlyList<TuitionCharge> Charges) CorrectCurrentFee(Guid classId,
+        long monthlyFee, Guid actorId, DateOnly today, DateTimeOffset now)
+    {
+        var cycle = CurrentCycle(classId, today) ?? throw new InvalidOperationException("No running cycle.");
+        var history = FeeHistory(classId);
+        var current = ClassFee.ForCycle(history, cycle.Start, cycle.End)!;
+        if (current.MonthlyFee == monthlyFee) return ([], []);
+        var latest = ClassFee.Latest(history)!;
+        var rows = new List<ClassFee> { ClassFee.Create(CenterId, classId, monthlyFee, cycle.Start, actorId, now) };
+        // The wrong fee was entered after the cycle began, so without a newer row it would come back next cycle.
+        if (latest.EffectiveFrom > cycle.Start && latest.MonthlyFee == current.MonthlyFee)
+            rows.Add(ClassFee.Create(CenterId, classId, monthlyFee, today, actorId, now));
+        Fees.AddRange(rows);
+        var charges = CurrentCharges(classId, today).Where(x => x.EndedOn is null).ToArray();
+        foreach (var charge in charges)
+            charge.CorrectFee(monthlyFee, Discounts.Where(x => x.StudentId == charge.StudentId && x.ClassId == classId));
+        foreach (var studentId in charges.Select(x => x.StudentId).Distinct()) SpreadCredit(studentId, now);
+        Changed = true;
+        return (rows, charges);
     }
 
     private void SyncEnrollment(TuitionEnrollmentRow enrollment, TuitionSessionRow[] sessions, DateOnly anchor,

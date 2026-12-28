@@ -4838,12 +4838,130 @@
         },
         "type": "object"
       },
+      "TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewChargeDto": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "amountBefore": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "discountAmount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dueDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "joinSessions": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "periodSessions": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "studentCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "studentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "studentName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewDto": {
+        "additionalProperties": false,
+        "properties": {
+          "activeStudents": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "appliesFrom": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "charges": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewChargeDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "classId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "className": {
+            "nullable": true,
+            "type": "string"
+          },
+          "currentFee": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "currentPeriodEnd": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextFee": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "nextFeeFrom": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "totalAfter": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalBefore": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_Modules_Finance_Application_Tuition_ClassFeeRowDto": {
         "additionalProperties": false,
         "properties": {
           "activeStudents": {
             "format": "int32",
             "type": "integer"
+          },
+          "canCorrectCurrentFee": {
+            "type": "boolean"
           },
           "classCode": {
             "nullable": true,
@@ -4854,6 +4972,10 @@
             "type": "string"
           },
           "className": {
+            "nullable": true,
+            "type": "string"
+          },
+          "correctionBlock": {
             "nullable": true,
             "type": "string"
           },
@@ -5814,6 +5936,9 @@
       "TutorManagement_Modules_Finance_Contracts_Tuition_SetClassFeeRequest": {
         "additionalProperties": false,
         "properties": {
+          "correctCurrentCycle": {
+            "type": "boolean"
+          },
           "monthlyFee": {
             "format": "int64",
             "type": "integer"
@@ -9462,6 +9587,33 @@
         },
         "type": "object"
       },
+      "TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewDto": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewDto"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiError"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "traceId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Finance_Application_Tuition_ClassFeeRowDto": {
         "additionalProperties": false,
         "properties": {
@@ -12910,6 +13062,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Finance_Application_Tuition_ClassFeeRowDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "tags": [
+          "16 \u00B7 Tuition"
+        ]
+      }
+    },
+    "/api/v1/centers/{centerId}/classes/{classId}/fee/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TutorManagement_Modules_Finance_Contracts_Tuition_SetClassFeeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Finance_Application_Tuition_ClassFeePreviewDto"
                 }
               }
             },
