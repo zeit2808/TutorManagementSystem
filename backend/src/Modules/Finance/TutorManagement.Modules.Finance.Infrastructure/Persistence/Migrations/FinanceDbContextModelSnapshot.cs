@@ -1350,6 +1350,12 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("monthly_fee");
 
+                    b.Property<int>("TermMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("term_months");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CenterId", "ClassId", "EffectiveFrom")
@@ -1358,6 +1364,8 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("class_fees", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_class_fees_amount", "monthly_fee >= 0 AND monthly_fee % 1000 = 0");
+
+                            t.HasCheckConstraint("ck_class_fees_term", "term_months IN (1, 2, 3, 6, 12)");
                         });
                 });
 
@@ -1382,6 +1390,12 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)")
                         .HasColumnName("bank_bin");
+
+                    b.Property<int>("DefaultTermMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("default_term_months");
 
                     b.Property<int>("DueDays")
                         .HasColumnType("integer")
@@ -1409,6 +1423,8 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("finance_settings", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_finance_settings_due_days", "due_days BETWEEN 0 AND 60");
+
+                            t.HasCheckConstraint("ck_finance_settings_term", "default_term_months IN (1, 2, 3, 6, 12)");
                         });
                 });
 
@@ -1732,6 +1748,25 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("join_sessions");
 
+                    b.Property<long>("LeavingCredit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("leaving_credit");
+
+                    b.Property<DateTimeOffset?>("LeavingCreditAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("leaving_credit_at_utc");
+
+                    b.Property<Guid?>("LeavingCreditByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("leaving_credit_by_user_id");
+
+                    b.Property<string>("LeavingCreditReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("leaving_credit_reason");
+
                     b.Property<long>("ListAmount")
                         .HasColumnType("bigint")
                         .HasColumnName("list_amount");
@@ -1784,6 +1819,8 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("tuition_charges", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_tuition_charges_amounts", "amount >= 0 AND list_amount >= 0 AND discount_amount >= 0 AND adjustment_amount >= 0 AND waived_amount >= 0");
+
+                            t.HasCheckConstraint("ck_tuition_charges_leaving_credit", "leaving_credit >= 0");
 
                             t.HasCheckConstraint("ck_tuition_charges_period", "period_end >= period_start");
                         });

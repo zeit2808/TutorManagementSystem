@@ -50,6 +50,14 @@ public sealed class ChargeDto
     public string? AdjustmentReason { get; set; }
     public DateTimeOffset? AdjustedAtUtc { get; set; }
     public string? AdjustedByName { get; set; }
+    /// <summary>H20: what was paid and kept when the student left mid-cycle, before any credit given back.</summary>
+    public long KeptOnLeaving { get; set; }
+    /// <summary>Kept money for sessions not attended: the amount suggested to give back.</summary>
+    public long SuggestedLeavingCredit { get; set; }
+    public long LeavingCredit { get; set; }
+    public string? LeavingCreditReason { get; set; }
+    public DateTimeOffset? LeavingCreditAtUtc { get; set; }
+    public string? LeavingCreditByName { get; set; }
 }
 
 public sealed class MissedSessionDto
@@ -130,7 +138,9 @@ public sealed class StudentClassCycleDto
     public DateOnly? CurrentPeriodStart { get; set; }
     public DateOnly? CurrentPeriodEnd { get; set; }
     public DateOnly? NextPeriodStart { get; set; }
+    /// <summary>Price of the running cycle, which lasts <see cref="TermMonths"/> months.</summary>
     public long? MonthlyFee { get; set; }
+    public int? TermMonths { get; set; }
 }
 
 public sealed class BankAccountDto
@@ -178,7 +188,9 @@ public sealed class PaymentIntentDto
 
 public sealed class ClassFeeHistoryDto
 {
+    /// <summary>Price of one cycle, which lasts <see cref="TermMonths"/> months.</summary>
     public long MonthlyFee { get; set; }
+    public int TermMonths { get; set; }
     public DateOnly EffectiveFrom { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public string? CreatedByName { get; set; }
@@ -192,8 +204,10 @@ public sealed class ClassFeeRowDto
     public bool IsArchived { get; set; }
     /// <summary>Fee of the cycle running today, or the latest fee before the class starts.</summary>
     public long? CurrentFee { get; set; }
+    public int? CurrentTermMonths { get; set; }
     /// <summary>A newer fee that starts with the next cycle.</summary>
     public long? NextFee { get; set; }
+    public int? NextTermMonths { get; set; }
     public DateOnly? NextFeeFrom { get; set; }
     public DateOnly? FirstSessionDate { get; set; }
     public DateOnly? CurrentPeriodStart { get; set; }
@@ -214,14 +228,22 @@ public sealed class ClassFeePreviewDto
     public Guid ClassId { get; set; }
     public string ClassName { get; set; } = string.Empty;
     public long MonthlyFee { get; set; }
+    public int TermMonths { get; set; }
     /// <summary>Fee of the running cycle after the change; null when the class has not started.</summary>
     public long? CurrentFee { get; set; }
+    public int? CurrentTermMonths { get; set; }
     /// <summary>First day of the first cycle billed at this fee; null when the class has not started.</summary>
     public DateOnly? AppliesFrom { get; set; }
     public DateOnly? CurrentPeriodStart { get; set; }
     public DateOnly? CurrentPeriodEnd { get; set; }
-    /// <summary>A different fee that starts with the next cycle.</summary>
+    /// <summary>
+    /// The last session scheduled in the running cycle. Joining mid-cycle is billed by the sessions scheduled, so a
+    /// timetable shorter than the cycle makes that share wrong.
+    /// </summary>
+    public DateOnly? LastSessionInPeriod { get; set; }
+    /// <summary>A different fee or cycle length that starts later.</summary>
     public long? NextFee { get; set; }
+    public int? NextTermMonths { get; set; }
     public DateOnly? NextFeeFrom { get; set; }
     public int ActiveStudents { get; set; }
     public long TotalBefore { get; set; }
@@ -264,6 +286,7 @@ public sealed class FinanceSettingsDto
     public string? BankAccountName { get; set; }
     public int DueDays { get; set; }
     public bool EmailReminders { get; set; }
+    public int DefaultTermMonths { get; set; }
     public int Version { get; set; }
 }
 

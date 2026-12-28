@@ -25,6 +25,18 @@ public static class TuitionErrors
         "amount");
     public static readonly Error ChargeEnded = new("tuition_charge_ended",
         "The student left during this cycle; its amount is already settled.");
+    public static readonly Error InvalidTerm = new("validation_error", "termMonths must be 1, 2, 3, 6 or 12.", "termMonths");
+    public static readonly Error InvalidDefaultTerm = new("validation_error",
+        "defaultTermMonths must be 1, 2, 3, 6 or 12.", "defaultTermMonths");
+    public static readonly Error CycleTooShort = new("tuition_cycle_too_short",
+        "A cycle of that length would already be over; set it from the next cycle instead.", "termMonths");
+    public static readonly Error NotLeft = new("tuition_not_left",
+        "The student did not leave during this cycle; there is nothing to give back.");
+    public static readonly Error LeavingCreditSpent = new("tuition_leaving_credit_spent",
+        "The credit given back was already used for other charges; it can no longer be lowered by that much.", "amount");
+    public static readonly Error InvalidLeavingCredit = new("validation_error",
+        "amount must be 0, a multiple of 1,000 or everything kept, not above what was kept; reason 3–300 characters.",
+        "amount");
     public static readonly Error CycleNotRunning = new("tuition_cycle_not_running",
         "The class has no running cycle with a fee to correct.", "correctCurrentCycle");
     public static readonly Error CyclePaid = new("tuition_cycle_paid",

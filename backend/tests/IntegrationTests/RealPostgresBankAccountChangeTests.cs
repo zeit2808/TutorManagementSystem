@@ -52,7 +52,7 @@ public sealed class RealPostgresBankAccountChangeTests
         {
             await using var db = new FinanceDbContext(financeOptions);
             return await new FinanceSettingsWorkflow(new TuitionStore(db, clock, services), password, new FixedOwners(owner.Id), clock)
-                .UpdateAsync(center, actor, isOwner, bin, number, name, dueDays, true, version, currentPassword, Origin, default);
+                .UpdateAsync(center, actor, isOwner, bin, number, name, dueDays, true, null, version, currentPassword, Origin, default);
         }
         async Task<(int Audits, int Emails)> Counts()
         {
