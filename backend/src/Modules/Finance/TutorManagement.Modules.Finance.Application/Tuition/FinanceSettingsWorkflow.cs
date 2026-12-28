@@ -23,11 +23,13 @@ public sealed class FinanceSettingsWorkflow(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<Result<FinanceSettingsDto>> UpdateAsync(Guid centerId, Guid actorId, bool actorIsOwner, string? bankBin,
-        string? accountNumber, string? accountName, int dueDays, bool emailReminders, int expectedVersion,
+        string? accountNumber, string? accountName, int dueDays, bool emailReminders, int? defaultTermMonths, int expectedVersion,
         string? currentPassword, RequestOrigin origin, CancellationToken token)
     {
         if (!FinanceSettings.IsValid(bankBin, accountNumber, accountName, dueDays))
             return Result<FinanceSettingsDto>.Failure(TuitionErrors.InvalidSettings);
+        if (defaultTermMonths is { } term && !TuitionMath.IsValidTerm(term))
+            return Result<FinanceSettingsDto>.Failure(TuitionErrors.InvalidDefaultTerm);
 
         // Decided before locking so the password is checked outside the transaction; the version check below
         // refuses the save if someone else changed the account in between.
@@ -55,7 +57,7 @@ public sealed class FinanceSettingsWorkflow(
         var now = clock.UtcNow;
         var before = Snapshot(settings);
         var oldAccount = settings.BankAccountNumber;
-        settings.Update(bankBin, accountNumber, accountName, dueDays, emailReminders, actorId, now);
+        settings.Update(bankBin, accountNumber, accountName, dueDays, emailReminders, actorId, now, defaultTermMonths);
         if (bankChanged)
         {
             var changes = new List<string>

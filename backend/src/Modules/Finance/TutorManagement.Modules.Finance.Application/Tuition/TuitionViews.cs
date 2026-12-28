@@ -29,7 +29,13 @@ internal static class TuitionViews
                 : TuitionMath.Prorate(x.ListAmount - x.DiscountAmount, 1, billedSessions),
             AdjustmentAmount = x.AdjustmentAmount, AdjustmentSessions = x.AdjustmentSessions,
             AdjustmentReason = x.AdjustmentReason, AdjustedAtUtc = x.AdjustedAtUtc,
-            AdjustedByName = x.AdjustedByUserId is { } by ? names?.GetValueOrDefault(by) : null
+            AdjustedByName = x.AdjustedByUserId is { } by ? names?.GetValueOrDefault(by) : null,
+            KeptOnLeaving = x.KeptOnLeaving,
+            SuggestedLeavingCredit = Math.Clamp(TuitionMath.RoundToThousand(x.KeptOnLeaving - (x.EndedValue ?? 0)), 0,
+                x.KeptOnLeaving),
+            LeavingCredit = x.LeavingCredit, LeavingCreditReason = x.LeavingCreditReason,
+            LeavingCreditAtUtc = x.LeavingCreditAtUtc,
+            LeavingCreditByName = x.LeavingCreditByUserId is { } giver ? names?.GetValueOrDefault(giver) : null
         };
     }
 
@@ -78,12 +84,12 @@ internal static class TuitionViews
         {
             var cls = ledger.Classes.GetValueOrDefault(group.Key);
             var cycle = ledger.CurrentCycle(group.Key, today);
-            var fee = cycle is { } c ? ClassFee.ForCycle(ledger.FeeHistory(group.Key), c.Start, c.End) : null;
             return new StudentClassCycleDto
             {
                 ClassId = group.Key, ClassCode = cls?.Code ?? string.Empty, ClassName = cls?.Name ?? string.Empty,
                 Active = group.Any(x => x.WithdrawnAtUtc is null), CurrentPeriodStart = cycle?.Start,
-                CurrentPeriodEnd = cycle?.End, NextPeriodStart = cycle?.End.AddDays(1), MonthlyFee = fee?.MonthlyFee
+                CurrentPeriodEnd = cycle?.End, NextPeriodStart = cycle?.End.AddDays(1), MonthlyFee = cycle?.Fee?.MonthlyFee,
+                TermMonths = cycle?.Fee?.TermMonths
             };
         }).OrderByDescending(x => x.Active).ThenBy(x => x.ClassName, StringComparer.CurrentCulture).ToList();
         var settings = ledger.Settings;
@@ -120,5 +126,6 @@ internal static class TuitionViews
         ledger.Receipts.SelectMany(x => x.VoidedByUserId is { } v ? [x.CreatedByUserId, v] : new[] { x.CreatedByUserId })
             .Concat(ledger.Discounts.Select(x => x.CreatedByUserId)).Concat(ledger.Fees.Select(x => x.CreatedByUserId))
             .Concat(ledger.Charges.Where(x => x.AdjustedByUserId.HasValue).Select(x => x.AdjustedByUserId!.Value))
+            .Concat(ledger.Charges.Where(x => x.LeavingCreditByUserId.HasValue).Select(x => x.LeavingCreditByUserId!.Value))
             .Distinct();
 }

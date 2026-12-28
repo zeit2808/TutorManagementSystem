@@ -81,7 +81,8 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        return Done(await workflow.SetFeeAsync(centerId, classId, request.MonthlyFee, request.CorrectCurrentCycle, actor, token));
+        return Done(await workflow.SetFeeAsync(centerId, classId, request.MonthlyFee, request.TermMonths, request.CorrectCurrentCycle,
+            actor, token));
     }
 
     /// <summary>What setting this fee would do (who is billed how much), without saving anything.</summary>
@@ -92,8 +93,8 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        return Done(await workflow.PreviewFeeAsync(centerId, classId, request.MonthlyFee, request.CorrectCurrentCycle, actor,
-            token));
+        return Done(await workflow.PreviewFeeAsync(centerId, classId, request.MonthlyFee, request.TermMonths,
+            request.CorrectCurrentCycle, actor, token));
     }
 
     /// <summary>status: All, Open (still owed), Overdue, Paid, Missed (has missed sessions, H18).</summary>
@@ -121,6 +122,17 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         if (!TryGetActor(out var actor)) return InvalidIdentity();
         return Done(await workflow.AdjustChargeAsync(centerId, chargeId, request.Amount, request.Sessions, request.Reason,
             actor, token));
+    }
+
+    /// <summary>H20: give back part of what a student who left mid-cycle had paid, as credit (amount 0 takes it back).</summary>
+    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPut("tuition/charges/{chargeId:guid}/leaving-credit"),
+     Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<ChargeDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> LeavingCredit(Guid centerId, Guid chargeId, [FromBody] LeavingCreditRequest request,
+        CancellationToken token)
+    {
+        if (!TryGetActor(out var actor)) return InvalidIdentity();
+        return Done(await workflow.CreditOnLeavingAsync(centerId, chargeId, request.Amount, request.Reason, actor, token));
     }
 
     /// <summary>One student's tuition: classes and cycles, charges, receipts, discounts, credit and the VietQR data.</summary>
@@ -223,8 +235,8 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         var origin = new RequestOrigin(HttpContext.Connection.RemoteIpAddress?.ToString(),
             Request.Headers.UserAgent.ToString(), HttpContext.TraceIdentifier);
         return Done(await settings.UpdateAsync(centerId, actor, isOwner, request.BankBin, request.BankAccountNumber,
-            request.BankAccountName, request.DueDays, request.EmailReminders, request.ExpectedVersion, request.CurrentPassword,
-            origin, token));
+            request.BankAccountName, request.DueDays, request.EmailReminders, request.DefaultTermMonths,
+            request.ExpectedVersion, request.CurrentPassword, origin, token));
     }
 }
 

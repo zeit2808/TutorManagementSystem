@@ -15,6 +15,8 @@ public sealed class FinanceSettings
     public string? BankAccountName { get; private set; }
     public int DueDays { get; private set; } = DefaultDueDays;
     public bool EmailReminders { get; private set; } = true;
+    /// <summary>H4: cycle length offered when a class gets its first fee. Classes that have a fee keep their own.</summary>
+    public int DefaultTermMonths { get; private set; } = 1;
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public Guid? UpdatedByUserId { get; private set; }
     public int Version { get; private set; }
@@ -37,9 +39,14 @@ public sealed class FinanceSettings
     }
 
     public void Update(string? bankBin, string? accountNumber, string? accountName, int dueDays, bool emailReminders,
-        Guid actorId, DateTimeOffset now)
+        Guid actorId, DateTimeOffset now, int? defaultTermMonths = null)
     {
         if (!IsValid(bankBin, accountNumber, accountName, dueDays)) throw new ArgumentException("Settings are invalid.");
+        if (defaultTermMonths is { } term)
+        {
+            if (!TuitionMath.IsValidTerm(term)) throw new ArgumentOutOfRangeException(nameof(defaultTermMonths));
+            DefaultTermMonths = term;
+        }
         BankBin = Blank(bankBin);
         BankAccountNumber = Blank(accountNumber);
         BankAccountName = Blank(accountName)?.ToUpperInvariant();

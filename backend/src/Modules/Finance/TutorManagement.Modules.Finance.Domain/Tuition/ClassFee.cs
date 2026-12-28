@@ -3,19 +3,20 @@ using TutorManagement.SharedKernel.Domain;
 namespace TutorManagement.Modules.Finance.Domain.Tuition;
 
 /// <summary>
-/// H1–H3: the monthly fee of a class from a given day. A cycle uses the fee whose <see cref="EffectiveFrom"/> is on or
+/// H1–H4: the fee of one cycle of a class, and how many months that cycle lasts, from a given day. A cycle uses the fee whose <see cref="EffectiveFrom"/> is on or
 /// before the cycle's first day, so a change made mid-cycle applies from the next cycle. Rows are never edited.
 /// </summary>
 public sealed class ClassFee : Entity<Guid>
 {
     private ClassFee() : base(Guid.Empty) { }
 
-    private ClassFee(Guid centerId, Guid classId, long monthlyFee, DateOnly effectiveFrom, Guid createdByUserId,
-        DateTimeOffset now) : base(Guid.NewGuid())
+    private ClassFee(Guid centerId, Guid classId, long monthlyFee, int termMonths, DateOnly effectiveFrom,
+        Guid createdByUserId, DateTimeOffset now) : base(Guid.NewGuid())
     {
         CenterId = centerId;
         ClassId = classId;
         MonthlyFee = monthlyFee;
+        TermMonths = termMonths;
         EffectiveFrom = effectiveFrom;
         CreatedByUserId = createdByUserId;
         CreatedAtUtc = now;
@@ -23,19 +24,24 @@ public sealed class ClassFee : Entity<Guid>
 
     public Guid CenterId { get; private set; }
     public Guid ClassId { get; private set; }
+    /// <summary>Price of the whole cycle (the name dates from when every cycle was one month).</summary>
     public long MonthlyFee { get; private set; }
+    public int TermMonths { get; private set; } = 1;
     public DateOnly EffectiveFrom { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     public static ClassFee Create(Guid centerId, Guid classId, long monthlyFee, DateOnly effectiveFrom,
-        Guid createdByUserId, DateTimeOffset now)
+        Guid createdByUserId, DateTimeOffset now, int termMonths = 1)
     {
         if (centerId == Guid.Empty || classId == Guid.Empty || createdByUserId == Guid.Empty)
             throw new ArgumentException("Fee owner is required.");
         if (!TuitionMath.IsValidFee(monthlyFee)) throw new ArgumentOutOfRangeException(nameof(monthlyFee));
-        return new(centerId, classId, monthlyFee, effectiveFrom, createdByUserId, now);
+        if (!TuitionMath.IsValidTerm(termMonths)) throw new ArgumentOutOfRangeException(nameof(termMonths));
+        return new(centerId, classId, monthlyFee, termMonths, effectiveFrom, createdByUserId, now);
     }
+
+    public bool Is(long monthlyFee, int termMonths) => MonthlyFee == monthlyFee && TermMonths == termMonths;
 
     /// <summary>
     /// The fee for a cycle starting on <paramref name="cycleStart"/>: the latest one effective by then. When no fee

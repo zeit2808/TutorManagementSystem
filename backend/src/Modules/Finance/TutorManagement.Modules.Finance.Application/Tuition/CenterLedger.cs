@@ -301,9 +301,9 @@ public sealed class CenterLedger
                 Anchors[classId] = anchor;
                 _newAnchors.Add(ClassBillingAnchor.Create(CenterId, classId, anchor, now));
             }
-            var history = FeeHistory(classId);
+            var cycles = ClassCycles.Until(anchor, FeeHistory(classId), today);
             foreach (var enrollment in Enrollments.Where(x => x.ClassId == classId))
-                SyncEnrollment(enrollment, sessions, anchor, history, today, now, touched, byEnrollment);
+                SyncEnrollment(enrollment, sessions, anchor, cycles, today, now, touched, byEnrollment);
         }
 
         foreach (var charge in Charges)
@@ -333,42 +333,84 @@ public sealed class CenterLedger
     /// <summary>H19: why the running cycle's fee cannot be corrected, or null when it can.</summary>
     public Error? CorrectionBlock(Guid classId, DateOnly today)
     {
-        if (CurrentCycle(classId, today) is not { } cycle ||
-            ClassFee.ForCycle(FeeHistory(classId), cycle.Start, cycle.End) is null) return TuitionErrors.CycleNotRunning;
+        if (CurrentCycle(classId, today)?.Fee is null) return TuitionErrors.CycleNotRunning;
         var charges = CurrentCharges(classId, today);
         if (charges.Any(x => PaidFor(x.Id) > 0)) return TuitionErrors.CyclePaid;
         return charges.Any(x => x.EndedOn is null && x.AdjustmentAmount > 0) ? TuitionErrors.CycleReduced : null;
     }
 
     /// <summary>
-    /// H19: the running cycle was billed at a fee entered wrong. Adds fee rows (history is never edited) so this cycle
-    /// uses <paramref name="monthlyFee"/>, and rewrites its open charges. A different fee already set for the next cycle
-    /// stays. Charges of students who left owe nothing and are left alone. Call after <see cref="Sync"/> and only when
-    /// <see cref="CorrectionBlock"/> is null; returns the rows to store and the charges changed.
+    /// H3: the fee and cycle length from the next cycle on, or from the running cycle when it is the class's first fee.
+    /// Rows take effect on the first day of a cycle, never inside one, so a billed cycle keeps its length. Replaces a
+    /// change that was set for later. Returns the rows to store.
     /// </summary>
-    public (IReadOnlyList<ClassFee> Fees, IReadOnlyList<TuitionCharge> Charges) CorrectCurrentFee(Guid classId,
-        long monthlyFee, Guid actorId, DateOnly today, DateTimeOffset now)
+    public IReadOnlyList<ClassFee> ChangeFee(Guid classId, long monthlyFee, int termMonths, Guid actorId, DateOnly today,
+        DateTimeOffset now)
     {
-        var cycle = CurrentCycle(classId, today) ?? throw new InvalidOperationException("No running cycle.");
         var history = FeeHistory(classId);
-        var current = ClassFee.ForCycle(history, cycle.Start, cycle.End)!;
-        if (current.MonthlyFee == monthlyFee) return ([], []);
-        var latest = ClassFee.Latest(history)!;
-        var rows = new List<ClassFee> { ClassFee.Create(CenterId, classId, monthlyFee, cycle.Start, actorId, now) };
-        // The wrong fee was entered after the cycle began, so without a newer row it would come back next cycle.
-        if (latest.EffectiveFrom > cycle.Start && latest.MonthlyFee == current.MonthlyFee)
-            rows.Add(ClassFee.Create(CenterId, classId, monthlyFee, today, actorId, now));
+        var latest = ClassFee.Latest(history);
+        var from = CurrentCycle(classId, today) is not { } cycle ? today
+            : cycle.Fee is null ? cycle.Start : cycle.End.AddDays(1);
+        if (latest is not null && latest.Is(monthlyFee, termMonths) &&
+            ClassFee.ForCycle(history, from, from)!.Is(monthlyFee, termMonths)) return [];
+        var rows = new List<ClassFee> { ClassFee.Create(CenterId, classId, monthlyFee, from, actorId, now, termMonths) };
+        if (latest is not null && latest.EffectiveFrom > from)
+            rows.Add(ClassFee.Create(CenterId, classId, monthlyFee, latest.EffectiveFrom, actorId, now, termMonths));
         Fees.AddRange(rows);
+        return rows;
+    }
+
+    /// <summary>
+    /// H19: the running cycle was billed at a fee, or for a length, entered wrong. Adds fee rows (history is never
+    /// edited) so this cycle uses the right one, and rewrites its open charges. A different fee already set for later
+    /// stays. Charges of students who left owe nothing and are left alone. Call after <see cref="Sync"/> and only when
+    /// <see cref="CorrectionBlock"/> is null, then sync again; returns the rows to store and the charges changed.
+    /// </summary>
+    public Result<(IReadOnlyList<ClassFee> Fees, IReadOnlyList<TuitionCharge> Charges)> CorrectCurrentFee(Guid classId,
+        long monthlyFee, int termMonths, Guid actorId, DateOnly today, DateTimeOffset now)
+    {
+        var before = CurrentCycle(classId, today);
+        if (before?.Fee is not { } wrong) throw new InvalidOperationException("No running cycle with a fee.");
+        if (wrong.Is(monthlyFee, termMonths)) return Changes([], []);
         var charges = CurrentCharges(classId, today).Where(x => x.EndedOn is null).ToArray();
+        var history = FeeHistory(classId);
+        var rows = new List<ClassFee> { ClassFee.Create(CenterId, classId, monthlyFee, before.Start, actorId, now, termMonths) };
+        // Rows dated inside this cycle or later that repeat the wrong fee would bring it back in a later cycle.
+        foreach (var day in history.Where(x => x.EffectiveFrom > before.Start).Select(x => x.EffectiveFrom).Distinct())
+            if (ClassFee.ForCycle(history, day, day)!.Is(wrong.MonthlyFee, wrong.TermMonths))
+                rows.Add(ClassFee.Create(CenterId, classId, monthlyFee, day, actorId, now, termMonths));
+        var cycles = ClassCycles.Until(Anchors[classId], [.. history, .. rows], today);
+        // A shorter cycle that is already over would leave students who joined after it with a charge for nothing.
+        if (cycles[^1].Index != before.Index)
+            return Result<(IReadOnlyList<ClassFee>, IReadOnlyList<TuitionCharge>)>.Failure(TuitionErrors.CycleTooShort);
+
+        Fees.AddRange(rows);
+        var end = cycles[^1].End;
+        var window = InWindow(SessionsOf(classId), before.Start, end);
         foreach (var charge in charges)
-            charge.CorrectFee(monthlyFee, Discounts.Where(x => x.StudentId == charge.StudentId && x.ClassId == classId));
+        {
+            var (join, whole) = (charge.JoinSessions, charge.PeriodSessions);
+            if (end != charge.PeriodEnd)
+            {
+                var from = _enrollmentsById[charge.EnrollmentId].EnrolledAtUtc;
+                var part = window.Count(x => x.StartUtc >= from);
+                join = part < window.Length ? part : null;
+                whole = part < window.Length ? window.Length : null;
+            }
+            charge.CorrectFee(monthlyFee, end, join, whole,
+                Discounts.Where(x => x.StudentId == charge.StudentId && x.ClassId == classId));
+        }
         foreach (var studentId in charges.Select(x => x.StudentId).Distinct()) SpreadCredit(studentId, now);
         Changed = true;
-        return (rows, charges);
+        return Changes(rows, charges);
+
+        static Result<(IReadOnlyList<ClassFee> Fees, IReadOnlyList<TuitionCharge> Charges)> Changes(
+            IReadOnlyList<ClassFee> fees, IReadOnlyList<TuitionCharge> charges) =>
+            Result<(IReadOnlyList<ClassFee>, IReadOnlyList<TuitionCharge>)>.Success((fees, charges));
     }
 
     private void SyncEnrollment(TuitionEnrollmentRow enrollment, TuitionSessionRow[] sessions, DateOnly anchor,
-        IReadOnlyList<ClassFee> history, DateOnly today, DateTimeOffset now, HashSet<Guid> touched,
+        IReadOnlyList<ClassCycle> cycles, DateOnly today, DateTimeOffset now, HashSet<Guid> touched,
         Dictionary<Guid, List<TuitionCharge>> byEnrollment)
     {
         if (!byEnrollment.TryGetValue(enrollment.Id, out var billed)) byEnrollment[enrollment.Id] = billed = [];
@@ -383,22 +425,17 @@ public sealed class CenterLedger
         if (startDay > today) return;
         var lastDay = enrollment.WithdrawnAtUtc is { } withdrawn && FinanceTime.LocalDate(withdrawn) < today
             ? FinanceTime.LocalDate(withdrawn) : today;
-        var firstCycle = TuitionMath.CycleIndexOf(anchor, startDay);
-        var lastCycle = TuitionMath.CycleIndexOf(anchor, lastDay);
-        for (var cycle = Math.Max(0, firstCycle); cycle <= lastCycle; cycle++)
+        foreach (var (index, start, end, fee) in cycles.Where(x => x.End >= startDay && x.Start <= lastDay))
         {
-            if (billed.Exists(x => x.CycleIndex == cycle)) continue;
-            var start = TuitionMath.CycleStart(anchor, cycle);
-            var end = TuitionMath.CycleEnd(anchor, cycle);
+            if (fee is null) continue;                   // no fee yet for this cycle
+            if (billed.Exists(x => x.CycleIndex == index)) continue;
             var window = InWindow(sessions, start, end);
             if (window.Length == 0) continue;            // H6: nothing taught in this cycle
             var part = window.Count(x => x.StartUtc >= enrollment.EnrolledAtUtc);
             if (part == 0) continue;
-            var fee = ClassFee.ForCycle(history, start, end);
-            if (fee is null) continue;                   // no fee yet for this cycle
             var joined = part < window.Length;
             var dueBase = joined && joinedOn > start ? joinedOn : start;
-            var charge = TuitionCharge.Create(CenterId, enrollment.ClassId, studentId, enrollment.Id, cycle, start, end,
+            var charge = TuitionCharge.Create(CenterId, enrollment.ClassId, studentId, enrollment.Id, index, start, end,
                 fee.MonthlyFee, joined ? part : null, joined ? window.Length : null,
                 Discounts.Where(x => x.StudentId == studentId && x.ClassId == enrollment.ClassId),
                 dueBase.AddDays(Settings.DueDays), now);
@@ -430,19 +467,19 @@ public sealed class CenterLedger
         }).ToArray();
 
     /// <summary>The cycle running today for a class, or null before its first session.</summary>
-    public (DateOnly Start, DateOnly End, int Index)? CurrentCycle(Guid classId, DateOnly today)
+    public ClassCycle? CurrentCycle(Guid classId, DateOnly today) =>
+        FirstSessionDate(classId) is { } anchor && anchor <= today
+            ? ClassCycles.Until(anchor, FeeHistory(classId), today)[^1] : null;
+
+    /// <summary>The first cycle after today billed at a different price or length than the running one, if one is set.</summary>
+    public ClassCycle? NextChange(Guid classId, DateOnly today)
     {
-        DateOnly anchor;
-        if (Anchors.TryGetValue(classId, out var fixedAnchor)) anchor = fixedAnchor;
-        else
-        {
-            var first = SessionsOf(classId).FirstOrDefault();
-            if (first is null) return null;
-            anchor = FinanceTime.LocalDate(first.StartUtc);
-        }
-        var index = TuitionMath.CycleIndexOf(anchor, today);
-        if (index < 0) return null;
-        return (TuitionMath.CycleStart(anchor, index), TuitionMath.CycleEnd(anchor, index), index);
+        if (CurrentCycle(classId, today) is not { Fee: { } current } cycle || FirstSessionDate(classId) is not { } anchor) return null;
+        var history = FeeHistory(classId);
+        var last = history.Max(x => x.EffectiveFrom);
+        // The last change takes effect at the first cycle that starts on or after its date: at most one cycle later.
+        return ClassCycles.Until(anchor, history, (last > cycle.End ? last : cycle.End).AddMonths(TuitionMath.Terms[^1]))
+            .FirstOrDefault(x => x.Index > cycle.Index && !x.Fee!.Is(current.MonthlyFee, current.TermMonths));
     }
 
     public DateOnly? FirstSessionDate(Guid classId) => Anchors.TryGetValue(classId, out var anchor) ? anchor

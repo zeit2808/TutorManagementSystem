@@ -8,13 +8,17 @@ public sealed class ClassFeeConfiguration : IEntityTypeConfiguration<ClassFee>
 {
     public void Configure(EntityTypeBuilder<ClassFee> builder)
     {
-        builder.ToTable("class_fees", t => t.HasCheckConstraint("ck_class_fees_amount",
-            "monthly_fee >= 0 AND monthly_fee % 1000 = 0"));
+        builder.ToTable("class_fees", t =>
+        {
+            t.HasCheckConstraint("ck_class_fees_amount", "monthly_fee >= 0 AND monthly_fee % 1000 = 0");
+            t.HasCheckConstraint("ck_class_fees_term", "term_months IN (1, 2, 3, 6, 12)");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.CenterId).HasColumnName("center_id");
         builder.Property(x => x.ClassId).HasColumnName("class_id");
         builder.Property(x => x.MonthlyFee).HasColumnName("monthly_fee");
+        builder.Property(x => x.TermMonths).HasColumnName("term_months").HasDefaultValue(1).HasSentinel(1);
         builder.Property(x => x.EffectiveFrom).HasColumnName("effective_from");
         builder.Property(x => x.CreatedByUserId).HasColumnName("created_by_user_id");
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
@@ -43,6 +47,7 @@ public sealed class TuitionChargeConfiguration : IEntityTypeConfiguration<Tuitio
         {
             t.HasCheckConstraint("ck_tuition_charges_amounts",
                 "amount >= 0 AND list_amount >= 0 AND discount_amount >= 0 AND adjustment_amount >= 0 AND waived_amount >= 0");
+            t.HasCheckConstraint("ck_tuition_charges_leaving_credit", "leaving_credit >= 0");
             t.HasCheckConstraint("ck_tuition_charges_period", "period_end >= period_start");
         });
         builder.HasKey(x => x.Id);
@@ -73,6 +78,11 @@ public sealed class TuitionChargeConfiguration : IEntityTypeConfiguration<Tuitio
         builder.Property(x => x.AdjustmentReason).HasColumnName("adjustment_reason").HasMaxLength(TuitionCharge.MaxReasonLength);
         builder.Property(x => x.AdjustedAtUtc).HasColumnName("adjusted_at_utc");
         builder.Property(x => x.AdjustedByUserId).HasColumnName("adjusted_by_user_id");
+        builder.Property(x => x.LeavingCredit).HasColumnName("leaving_credit").HasDefaultValue(0L);
+        builder.Property(x => x.LeavingCreditReason).HasColumnName("leaving_credit_reason").HasMaxLength(TuitionCharge.MaxReasonLength);
+        builder.Property(x => x.LeavingCreditAtUtc).HasColumnName("leaving_credit_at_utc");
+        builder.Property(x => x.LeavingCreditByUserId).HasColumnName("leaving_credit_by_user_id");
+        builder.Ignore(x => x.KeptOnLeaving);
         builder.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Ignore(x => x.JoinedMidCycle);
         builder.HasIndex(x => new { x.EnrollmentId, x.CycleIndex }).IsUnique().HasDatabaseName("ux_tuition_charges_enrollment_cycle");
@@ -203,14 +213,18 @@ public sealed class FinanceSettingsConfiguration : IEntityTypeConfiguration<Fina
 {
     public void Configure(EntityTypeBuilder<FinanceSettings> builder)
     {
-        builder.ToTable("finance_settings", t => t.HasCheckConstraint("ck_finance_settings_due_days",
-            "due_days BETWEEN 0 AND 60"));
+        builder.ToTable("finance_settings", t =>
+        {
+            t.HasCheckConstraint("ck_finance_settings_due_days", "due_days BETWEEN 0 AND 60");
+            t.HasCheckConstraint("ck_finance_settings_term", "default_term_months IN (1, 2, 3, 6, 12)");
+        });
         builder.HasKey(x => x.CenterId);
         builder.Property(x => x.CenterId).HasColumnName("center_id");
         builder.Property(x => x.BankBin).HasColumnName("bank_bin").HasMaxLength(6);
         builder.Property(x => x.BankAccountNumber).HasColumnName("bank_account_number").HasMaxLength(20);
         builder.Property(x => x.BankAccountName).HasColumnName("bank_account_name").HasMaxLength(100);
         builder.Property(x => x.DueDays).HasColumnName("due_days");
+        builder.Property(x => x.DefaultTermMonths).HasColumnName("default_term_months").HasDefaultValue(1).HasSentinel(1);
         builder.Property(x => x.EmailReminders).HasColumnName("email_reminders");
         builder.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
         builder.Property(x => x.UpdatedByUserId).HasColumnName("updated_by_user_id");

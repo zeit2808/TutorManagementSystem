@@ -1,11 +1,12 @@
 namespace TutorManagement.Modules.Finance.Contracts.Tuition;
 
 /// <summary>
-/// Monthly fee in VND (multiple of 1,000). Applies from the next cycle; the first fee also covers the running one.
+/// Price of one cycle in VND (multiple of 1,000); <c>termMonths</c> (1, 2, 3, 6 or 12) is how long a cycle lasts, by
+/// default as before or, for a first fee, the center's setting. Applies from the next cycle; the first fee also covers the running one.
 /// <c>correctCurrentCycle</c> fixes a fee entered wrong: the running cycle is billed again at this fee, only while
 /// nothing of it has been collected.
 /// </summary>
-public sealed record SetClassFeeRequest(long MonthlyFee, bool CorrectCurrentCycle = false);
+public sealed record SetClassFeeRequest(long MonthlyFee, bool CorrectCurrentCycle = false, int? TermMonths = null);
 
 /// <summary>
 /// Money received from one student. <c>chargeIds</c> are paid first, then the oldest open charges; anything left is
@@ -26,8 +27,13 @@ public sealed record AddDiscountRequest(Guid ClassId, string Kind, long Value, D
 /// <summary>H18: reduce one cycle for missed sessions; amount 0 removes the reduction.</summary>
 public sealed record AdjustChargeRequest(long Amount, int? Sessions, string? Reason);
 
+/// <summary>H20: the student left mid-cycle; give back part of what was kept as credit. Amount 0 takes it back.</summary>
+public sealed record LeavingCreditRequest(long Amount, string? Reason);
+
 /// <summary>
-/// Changing the bank account (D7) is owner only and needs <c>currentPassword</c>; due days and reminders do not.
+/// Changing the bank account (D7) is owner only and needs <c>currentPassword</c>; due days, reminders and
+/// <c>defaultTermMonths</c> (offered for a class's first fee; null keeps it) do not.
 /// </summary>
 public sealed record UpdateFinanceSettingsRequest(string? BankBin, string? BankAccountNumber, string? BankAccountName,
-    int DueDays, bool EmailReminders, int ExpectedVersion, string? CurrentPassword = null);
+    int DueDays, bool EmailReminders, int ExpectedVersion, string? CurrentPassword = null,
+    int? DefaultTermMonths = null);
