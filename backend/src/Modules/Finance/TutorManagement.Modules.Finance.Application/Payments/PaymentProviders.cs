@@ -183,7 +183,8 @@ public sealed class PaymentProviderWorkflow(
     public async Task<Result<ShadowReportDto>> ShadowReportAsync(Guid centerId, DateOnly from, DateOnly to,
         ITuitionAcademicsReader academics, CancellationToken token)
     {
-        if (to < from || to.DayNumber - from.DayNumber > ShadowReport.MaxDays)
+        // Left out of the query string they arrive as year 1, which no time zone can shift.
+        if (from.Year < 2000 || to.Year > 2100 || to < from || to.DayNumber - from.DayNumber > ShadowReport.MaxDays)
             return Result<ShadowReportDto>.Failure(PaymentErrors.InvalidReportRange);
         var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), FinanceTime.Zone.GetUtcOffset(from.ToDateTime(TimeOnly.MinValue)));
         var endLocal = to.AddDays(1).ToDateTime(TimeOnly.MinValue);

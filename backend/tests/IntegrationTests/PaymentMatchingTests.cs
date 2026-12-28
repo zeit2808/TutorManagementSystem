@@ -230,6 +230,10 @@ public sealed class RealPostgresShadowBookingTests
         await using (var db = new FinanceDbContext(options))
             report = (await new PaymentProviderWorkflow(new TuitionStore(db, clock, Services), protector, new StubReauthenticator(),
                 new FixedOwners(), clock).ShadowReportAsync(center.Id, day, day, new TuitionAcademicsReader(db), default)).Value;
+        // No dates in the query string: a clear refusal, not a crash.
+        await using (var db = new FinanceDbContext(options))
+            Assert.Equal(PaymentErrors.InvalidReportRange, (await new PaymentProviderWorkflow(new TuitionStore(db, clock, Services), protector,
+                new StubReauthenticator(), new FixedOwners(), clock).ShadowReportAsync(center.Id, default, default, new TuitionAcademicsReader(db), default)).Error);
         var verdicts = report.Rows.ToDictionary(x => x.TransactionId, x => x.Verdict);
         Assert.Equal("Match", verdicts[byQr.Id]);
         Assert.Equal("MissingManual", verdicts[byStudent.Id]);

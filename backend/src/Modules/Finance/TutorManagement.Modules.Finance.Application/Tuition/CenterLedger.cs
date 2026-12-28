@@ -147,20 +147,27 @@ public sealed class CenterLedger
     /// </summary>
     public IReadOnlyList<MissedSessionDto> MissedFor(TuitionCharge charge)
     {
-        var enrollment = _enrollmentsById.GetValueOrDefault(charge.EnrollmentId);
-        var from = enrollment?.EnrolledAtUtc ?? DateTimeOffset.MinValue;
-        var until = enrollment?.WithdrawnAtUtc ?? DateTimeOffset.MaxValue;
-        bool InCycle(DateTimeOffset start)
+        if (!_enrollmentsById.TryGetValue(charge.EnrollmentId, out var enrollment)) return [];
+        // H21: a student who came back in this cycle has their earlier absences on the charge that is still open.
+        if (charge.EndedOn is not null && Charges.Any(x => x.Id != charge.Id && x.CycleIndex == charge.CycleIndex &&
+                x.ClassId == charge.ClassId && x.StudentId == charge.StudentId &&
+                _enrollmentsById.TryGetValue(x.EnrollmentId, out var later) && later.EnrolledAtUtc >= enrollment.WithdrawnAtUtc)) return [];
+        var stays = EarlierSpells(enrollment, charge.CycleIndex).Select(x => _enrollmentsById[x.EnrollmentId]).Append(enrollment);
+        var items = stays.SelectMany(stay =>
         {
-            var day = FinanceTime.LocalDate(start);
-            return day >= charge.PeriodStart && day <= charge.PeriodEnd && start >= from && start < until;
-        }
-        var items = _absences[charge.EnrollmentId].Where(x => InCycle(x.StartUtc))
-            .Select(x => new MissedSessionDto { SessionId = x.SessionId, StartUtc = x.StartUtc, Kind = x.Mark })
-            .Concat(_missed[charge.ClassId].Where(x => InCycle(x.StartUtc)).Select(x => new MissedSessionDto
+            bool InCycle(DateTimeOffset start)
             {
-                SessionId = x.SessionId, StartUtc = x.StartUtc, Kind = x.Kind, Reason = x.Reason, HasMakeup = x.HasMakeup
-            }));
+                var day = FinanceTime.LocalDate(start);
+                return day >= charge.PeriodStart && day <= charge.PeriodEnd && start >= stay.EnrolledAtUtc &&
+                    start < (stay.WithdrawnAtUtc ?? DateTimeOffset.MaxValue);
+            }
+            return _absences[stay.Id].Where(x => InCycle(x.StartUtc))
+                .Select(x => new MissedSessionDto { SessionId = x.SessionId, StartUtc = x.StartUtc, Kind = x.Mark })
+                .Concat(_missed[charge.ClassId].Where(x => InCycle(x.StartUtc)).Select(x => new MissedSessionDto
+                {
+                    SessionId = x.SessionId, StartUtc = x.StartUtc, Kind = x.Kind, Reason = x.Reason, HasMakeup = x.HasMakeup
+                }));
+        });
         return items.OrderBy(x => x.StartUtc).ToArray();
     }
 
@@ -302,7 +309,8 @@ public sealed class CenterLedger
                 _newAnchors.Add(ClassBillingAnchor.Create(CenterId, classId, anchor, now));
             }
             var cycles = ClassCycles.Until(anchor, FeeHistory(classId), today);
-            foreach (var enrollment in Enrollments.Where(x => x.ClassId == classId))
+            // Oldest first: a student who left and came back has the earlier part closed before the new one is billed (H21).
+            foreach (var enrollment in Enrollments.Where(x => x.ClassId == classId).OrderBy(x => x.EnrolledAtUtc))
                 SyncEnrollment(enrollment, sessions, anchor, cycles, today, now, touched, byEnrollment);
         }
 
@@ -392,8 +400,9 @@ public sealed class CenterLedger
             var (join, whole) = (charge.JoinSessions, charge.PeriodSessions);
             if (end != charge.PeriodEnd)
             {
-                var from = _enrollmentsById[charge.EnrollmentId].EnrolledAtUtc;
-                var part = window.Count(x => x.StartUtc >= from);
+                var enrollment = _enrollmentsById[charge.EnrollmentId];
+                var part = Math.Min(window.Length, window.Count(x => x.StartUtc >= enrollment.EnrolledAtUtc) +
+                    AttendedBefore(EarlierSpells(enrollment, charge.CycleIndex)));
                 join = part < window.Length ? part : null;
                 whole = part < window.Length ? window.Length : null;
             }
@@ -417,8 +426,8 @@ public sealed class CenterLedger
         var studentId = Resolve(enrollment.StudentId);
         var own = sessions.Where(x => x.StartUtc >= enrollment.EnrolledAtUtc).ToArray();
         if (own.Length == 0) return;
-        // Left before their first session: never billed.
-        if (enrollment.WithdrawnAtUtc is { } left && own[0].StartUtc >= left) return;
+        // Left before their first session: never billed. If a charge was already made when they joined, it is closed below.
+        if (enrollment.WithdrawnAtUtc is { } left && own[0].StartUtc >= left && billed.Count == 0) return;
         // Billing starts the day the student joins (or the class starts), so a mid-cycle join is billed at once.
         var joinedOn = FinanceTime.LocalDate(enrollment.EnrolledAtUtc);
         var startDay = joinedOn > anchor ? joinedOn : anchor;
@@ -433,16 +442,22 @@ public sealed class CenterLedger
             if (window.Length == 0) continue;            // H6: nothing taught in this cycle
             var part = window.Count(x => x.StartUtc >= enrollment.EnrolledAtUtc);
             if (part == 0) continue;
+            var earlier = EarlierSpells(enrollment, index);
+            if (earlier.Any(x => x.EndedOn is null)) continue;   // the cycle is already due in full from before they left
+            part = Math.Min(window.Length, part + AttendedBefore(earlier));
             var joined = part < window.Length;
             var dueBase = joined && joinedOn > start ? joinedOn : start;
+            // Coming back is no extension: the cycle stays due when it first was.
+            var due = earlier.Length > 0 ? earlier.Min(x => x.DueDate) : dueBase.AddDays(Settings.DueDays);
             var charge = TuitionCharge.Create(CenterId, enrollment.ClassId, studentId, enrollment.Id, index, start, end,
                 fee.MonthlyFee, joined ? part : null, joined ? window.Length : null,
                 Discounts.Where(x => x.StudentId == studentId && x.ClassId == enrollment.ClassId),
-                dueBase.AddDays(Settings.DueDays), now);
+                due, now);
             Charges.Add(charge);
             billed.Add(charge);
             _newCharges.Add(charge);
             touched.Add(studentId);
+            MoveKeptMoney(earlier, charge, studentId, now);
         }
 
         if (enrollment.WithdrawnAtUtc is not { } leftAt) return;
@@ -454,9 +469,44 @@ public sealed class CenterLedger
             .Where(x => x.StartUtc >= enrollment.EnrolledAtUtc).ToArray();
         var attended = mine.Count(x => x.StartUtc < leftAt);
         if (attended >= mine.Length) return;             // the whole cycle was taught: the month is due in full
-        current.EndEarly(leftOn, attended, mine.Length, PaidFor(current.Id));
+        var before = AttendedBefore(EarlierSpells(enrollment, current.CycleIndex));
+        current.EndEarly(leftOn, attended + before, mine.Length + before, PaidFor(current.Id));
         Changed = true;
         touched.Add(studentId);
+    }
+
+    /// <summary>
+    /// H21: charges of the same class cycle from earlier enrollments of this student, who left and came back. Coming
+    /// back continues the cycle: it is billed for the sessions attended before leaving plus those from now on.
+    /// </summary>
+    private TuitionCharge[] EarlierSpells(TuitionEnrollmentRow enrollment, int cycleIndex)
+    {
+        _enrollmentsByStudent ??= Enrollments.ToLookup(x => (x.ClassId, Resolve(x.StudentId)));
+        var ids = _enrollmentsByStudent[(enrollment.ClassId, Resolve(enrollment.StudentId))]
+            .Where(x => x.Id != enrollment.Id && x.WithdrawnAtUtc <= enrollment.EnrolledAtUtc).Select(x => x.Id).ToHashSet();
+        return ids.Count == 0 ? [] : Charges.Where(x => x.CycleIndex == cycleIndex && ids.Contains(x.EnrollmentId)).ToArray();
+    }
+
+    private ILookup<(Guid ClassId, Guid StudentId), TuitionEnrollmentRow>? _enrollmentsByStudent;
+
+    /// <summary>Each ended charge already counts the sessions of the ones before it.</summary>
+    private static int AttendedBefore(TuitionCharge[] earlier) =>
+        earlier.Length == 0 ? 0 : earlier.Max(x => x.EndedSessionsAttended ?? 0);
+
+    /// <summary>H21: what was kept when the student left pays the new charge first; anything above it stays kept (H7).</summary>
+    private void MoveKeptMoney(TuitionCharge[] earlier, TuitionCharge charge, Guid studentId, DateTimeOffset now)
+    {
+        foreach (var old in earlier)
+        {
+            var amount = Math.Min(old.Amount, Remaining(charge));
+            if (amount <= 0) continue;
+            old.MoveKeptToRejoin(amount);
+            ReleaseExcess(old);
+            foreach (var receipt in Receipts.Where(x => Resolve(x.StudentId) == studentId && !x.IsVoided && x.Unallocated > 0)
+                         .OrderBy(x => x.ReceivedOn).ThenBy(x => x.Number))
+                if (Remaining(charge) is > 0 and var due) AddPaid(charge.Id, receipt.Allocate(charge.Id, due, now));
+            Changed = true;
+        }
     }
 
     public static TuitionSessionRow[] InWindow(IEnumerable<TuitionSessionRow> sessions, DateOnly start, DateOnly end) =>

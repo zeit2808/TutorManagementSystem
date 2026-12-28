@@ -299,7 +299,7 @@ namespace TutorManagement.Modules.Academics.Infrastructure.Persistence.Migration
                     b.HasIndex("CenterId", "UserId", "ClassId")
                         .IsUnique()
                         .HasDatabaseName("ux_class_applications_active_choice")
-                        .HasFilter("status IN ('Pending', 'Approved')");
+                        .HasFilter("status = 'Pending'");
 
                     b.HasIndex("CenterId", "UserId", "SubmissionId");
 

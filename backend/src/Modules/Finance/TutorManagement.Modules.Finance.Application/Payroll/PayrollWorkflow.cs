@@ -544,10 +544,18 @@ public sealed class PayrollWorkflow(
                 charges = ledger.Charges;
             }
 
-            // Cycles around a month reach back and ahead of it; one extra quarter on both sides covers them.
-            var first = changes.Where(x => x.Enabled).Min(x => x.EffectiveFrom).AddMonths(-3);
-            var from = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7));
-            sessions = await reader.ListSessionsAsync(centerId, from, now.AddMonths(4), token);
+            // G3 weighs every session of a cycle, and a cycle may be a whole year (H4): load as far as the billed ones reach.
+            var first = changes.Where(x => x.Enabled).Min(x => x.EffectiveFrom);
+            var last = FinanceTime.LocalDate(now).AddMonths(1);
+            foreach (var charge in charges)
+            {
+                if (charge.PeriodStart < first) first = charge.PeriodStart;
+                if (charge.PeriodEnd > last) last = charge.PeriodEnd;
+            }
+
+            sessions = await reader.ListSessionsAsync(centerId,
+                new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime(),
+                new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime(), token);
         }
 
         return new PayrollBook(centerId, now, changes, await reader.ListTeachersAsync(centerId, token),

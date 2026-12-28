@@ -45,7 +45,7 @@ public sealed class ClassRegistrationStore(AcademicsDbContext db) : IClassRegist
     public Task<bool> HasAnyActiveChoiceAsync(Guid centerId, Guid userId, IReadOnlyList<Guid> classIds,
         CancellationToken cancellationToken) => db.ClassApplications.AnyAsync(x =>
             x.CenterId == centerId && x.UserId == userId && classIds.Contains(x.ClassId) &&
-            x.Status != ClassApplicationStatus.Rejected, cancellationToken);
+            x.Status == ClassApplicationStatus.Pending, cancellationToken);
 
     public Task<ClassApplication?> FindApplicationForLockAsync(Guid centerId, Guid id,
         CancellationToken cancellationToken) => db.ClassApplications.AsNoTracking()

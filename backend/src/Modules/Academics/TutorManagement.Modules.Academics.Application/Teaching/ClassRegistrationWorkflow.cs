@@ -85,7 +85,7 @@ public static class ClassRegistrationErrors
     public static readonly Error InvalidStatus = new("validation_error", "Status must be Pending, Approved or Rejected.", "status");
     public static readonly Error CenterUnavailable = new("center_unavailable", "The center is not approved.");
     public static readonly Error ClassClosed = new("class_registration_closed", "A selected class is not open for registration.", "classIds");
-    public static readonly Error AlreadyApplied = new("class_already_applied", "A pending or approved application already exists for this class.", "classIds");
+    public static readonly Error AlreadyApplied = new("class_already_applied", "A pending application already exists for this class.", "classIds");
     public static readonly Error KeyReused = new("idempotency_key_reused", "This idempotency key belongs to a different request.", "Idempotency-Key");
     public static readonly Error NotFound = new("class_application_not_found", "The application was not found in this center.");
     public static readonly Error NotPending = new("class_application_not_pending", "This application has already been reviewed.");
