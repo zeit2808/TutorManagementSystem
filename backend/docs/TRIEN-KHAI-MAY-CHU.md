@@ -80,7 +80,7 @@ openssl rand -base64 32   # chạy một lần cho mỗi biến: POSTGRES_PASSWO
                           # PAYMENTS_ENCRYPTION_KEY_K1, PAYMENTS_FINGERPRINT_KEY, SEQ_ADMIN_PASSWORD
 ```
 
-- `PAYMENTS_ENCRYPTION_KEY_K1` mã hoá thông tin tài khoản SePay của các trung tâm trong database. **Mất khoá này là mất dữ liệu đó.** Lưu bản sao ở nơi an toàn ngoài máy chủ (trình quản lý mật khẩu).
+- `PAYMENTS_ENCRYPTION_KEY_K1` mã hoá thông tin tài khoản SePay của các trung tâm **và số tài khoản phụ huynh nhận hoàn tiền** trong database. Bắt buộc có, kể cả khi chưa trung tâm nào nối SePay. **Mất khoá này là mất dữ liệu đó.** Lưu bản sao ở nơi an toàn ngoài máy chủ (trình quản lý mật khẩu).
 - Đổi `JWT_SIGNING_KEY` làm mọi người dùng phải đăng nhập lại; không mất dữ liệu.
 - `POSTGRES_PASSWORD` chỉ có tác dụng **lần đầu** tạo database. Đổi sau đó phải đổi cả trong Postgres (`ALTER USER`).
 
@@ -180,6 +180,8 @@ dc pull
 dc up -d                # db-migrator chạy migration mới trước, rồi api/worker được thay
 docker image prune -f   # xoá image cũ không dùng
 ```
+
+**Riêng bản có migration `StudentBalances`:** chạy `dc stop api worker` trước `dc up -d`, và không quay lại bản cũ hơn sau đó. Bản cũ không ghi sổ số dư, nên tiền thu bằng bản cũ sẽ làm số dư lệch (hệ thống sẽ báo Chủ).
 
 Quay lại bản cũ: đặt lại tag cũ và chạy lại 2 lệnh trên. **Chú ý:** migration đã chạy thì không tự quay lại. Bản cũ vẫn chạy được nếu migration mới chỉ *thêm* (bảng, cột cho phép rỗng). Migration xoá hoặc đổi tên cột cần kế hoạch riêng, ghi trong mô tả PR.
 

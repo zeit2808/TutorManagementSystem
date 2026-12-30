@@ -40,6 +40,7 @@ builder.Services.AddHostedService<Worker>();
 // Scheduled jobs (ops.scheduled_jobs, A9): the schedule is in the database, so restarts and extra Workers are safe.
 builder.Services.AddOpsPersistence(connectionString);
 builder.Services.AddScheduledJob<TuitionRemindersJob>(TuitionRemindersJob.Name, TimeSpan.FromHours(1));
+builder.Services.AddScheduledJob<BalanceAuditJob>(BalanceAuditJob.Name, TimeSpan.FromHours(1));
 builder.Services.AddScheduledJob<SecurityAuditRetentionJob>(SecurityAuditRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddScheduledJob<InvitationRetentionJob>(InvitationRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddScheduledJob<StudentLinkRetentionJob>(StudentLinkRetentionJob.Name, TimeSpan.FromDays(1));

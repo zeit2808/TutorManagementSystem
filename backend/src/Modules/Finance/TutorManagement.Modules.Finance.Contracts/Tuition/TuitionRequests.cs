@@ -18,6 +18,23 @@ public sealed record RecordPaymentRequest(long Amount, string Method, DateOnly? 
 /// <summary>The QR code covers these open charges, or every open charge when empty. The amount comes from the ledger.</summary>
 public sealed record CreatePaymentIntentRequest(IReadOnlyList<Guid>? ChargeIds = null);
 
+/// <summary>Money paid ahead: 10,000–20,000,000 VND, a multiple of 1,000. What is owed is paid first.</summary>
+public sealed record CreateTopUpRequest(long Amount);
+
+/// <summary>
+/// Give unused balance back. <c>method</c> is Cash or BankTransfer; a transfer needs the parent's account, which is stored
+/// encrypted. <c>requestId</c> makes a retried submit one request.
+/// </summary>
+public sealed record CreateRefundRequest(long Amount, string Method, string Reason, Guid RequestId, string? BankBin = null,
+    string? AccountNumber = null, string? AccountName = null);
+
+public sealed record RejectRefundRequest(string Reason);
+
+/// <summary>After approval only the owner can withdraw, and <c>confirmNotTransferred</c> must be true.</summary>
+public sealed record WithdrawRefundRequest(string Reason, bool ConfirmNotTransferred = false);
+
+public sealed record ConfirmRefundPaidRequest(DateOnly PaidOn, string CurrentPassword, string? Note = null);
+
 public sealed record VoidReceiptRequest(string Reason);
 
 /// <summary>Kind: Percent (value 1–100) or Amount (VND). Applies to cycles starting between fromDate and toDate.</summary>

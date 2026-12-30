@@ -168,6 +168,9 @@ public static class AlertKinds
     /// <summary>A ledger inconsistency; closes when the next reconciliation no longer finds it.</summary>
     public const string Reconciliation = "Reconciliation";
 
+    /// <summary>A student's balance does not add up; closes when it does again. Never corrected automatically.</summary>
+    public const string Balance = "Balance";
+
     public const int MaxLength = 32;
 }
 

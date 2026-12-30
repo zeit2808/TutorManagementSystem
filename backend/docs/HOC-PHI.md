@@ -20,7 +20,7 @@ Liên quan: `REVIEW-NGHIEP-VU-BACKEND.md` mục 6.4; lương giáo viên làm đ
 | H11 | Đóng một phần / đóng trước / gộp | Cho phép cả ba. Tiền thừa thành **số dư**, tự trừ vào kỳ sau. Một biên lai trả nhiều kỳ, nhiều lớp |
 | H12 | Biên lai | Số liên tục theo trung tâm (`PT-000001`), in / lưu PDF; **huỷ có lý do, không xoá** |
 | H13 | Quyền | Chủ, Quản lý, Nhân viên: xem và thu tiền. Chỉ Chủ, Quản lý: đặt học phí, miễn giảm, huỷ biên lai, cài đặt. Giáo viên không thấy học phí |
-| H14 | Học sinh | Xem khoản phải đóng, biên lai, số dư, mã QR trong cổng học sinh (chỉ xem) |
+| H14 | Học sinh | Xem khoản phải đóng, biên lai, số dư, mã QR trong cổng học sinh; tạo được mã nạp trước và yêu cầu hoàn số dư (`SO-DU-HOC-SINH-KE-HOACH.md`) |
 | H15 | Nhắc nợ | Hạn đóng mặc định **7 ngày** từ đầu kỳ (trung tâm chỉnh được); quá hạn → nhắc trong app + một email. Không chặn gì |
 | H16 | Tiền tệ | VND, làm tròn 1.000đ. Hoá đơn điện tử / thuế: ngoài phạm vi |
 | H17 | Lương giáo viên | Đợt sau |
@@ -38,7 +38,7 @@ Liên quan: `REVIEW-NGHIEP-VU-BACKEND.md` mục 6.4; lương giáo viên làm đ
 | 0 | 1 tháng → nợ 800.000đ | (kỳ 2: đã học 4/8 buổi ≈ 400.000đ — không thu) |
 | Kỳ 2 đóng dở 300.000đ | Giữ 300.000đ, không đòi thêm | (kỳ 2: … — đã thu 300.000đ) |
 
-Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; hệ thống không tự hoàn.
+Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; hệ thống không tự hoàn. Phụ huynh hoặc trung tâm gửi yêu cầu hoàn, Chủ duyệt rồi chuyển tiền.
 
 **Vào giữa kỳ** (lớp bắt đầu 15/10, kỳ 15/10–14/11 có 8 buổi, em vào ngày 1/11 còn 3 buổi): kỳ đầu = 800.000 × 3/8 = 300.000đ, ghi chú "(vào giữa kỳ: 3/8 buổi)". Từ kỳ 15/11–14/12 đóng đủ 800.000đ. Nếu em vừa vào giữa kỳ vừa nghỉ ngay trong kỳ đó thì áp dụng tiếp quy tắc rời giữa kỳ cho khoản 300.000đ.
 
@@ -47,6 +47,7 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 - **Học phí lớp** (`class_fees`): lịch sử giá theo `effective_from`, mỗi dòng gồm giá cả kỳ (`monthly_fee`, tên cũ giữ lại) và số tháng (`term_months`). Các kỳ nối nhau từ buổi đầu, mỗi kỳ dài theo dòng giá của nó (`ClassCycles`); chưa có giá thì 1 tháng. Dòng mới luôn có hiệu lực từ ngày đầu một kỳ, nên kỳ đã lập không bị đổi độ dài. **Kỳ dài cần xếp đủ lịch cho cả kỳ**: em vào giữa kỳ tính theo số buổi đã xếp; màn hình xem trước cảnh báo khi lịch dừng sớm. Kỳ dùng giá có `effective_from` ≤ ngày đầu kỳ. Lần đặt giá **đầu tiên** cũng áp dụng cho kỳ đang chạy (kỳ chứa ngày đặt giá) để không bỏ sót tháng hiện tại; các kỳ trước đó không bị truy thu. Sửa giá (H19) không sửa dòng cũ mà thêm dòng mới có `effective_from` = ngày đầu kỳ đang chạy, và thêm dòng thay cho mỗi dòng sau đó còn mang giá nhầm.
 - **Khoản thu** (`tuition_charges`): một dòng / (ghi danh, số kỳ), unique. Số tiền = giá − miễn giảm (làm tròn 1.000đ, không âm). Hạn = đầu kỳ + số ngày hạn. Rời giữa kỳ → `amount` hạ bằng số đã đóng, lưu `sessions_attended/sessions_in_period/partial_value`.
 - **Biên lai** (`receipts` + `receipt_allocations`): tổng tiền phân bổ vào các khoản (cũ nhất trước, hoặc theo khoản chọn); phần chưa phân bổ là **số dư** và tự phân bổ vào khoản mới. Huỷ biên lai bỏ các phân bổ của nó, rồi phân bổ lại số dư còn lại.
+- **Sổ số dư** (`student_balances` + `balance_entries`): mỗi lần tiền vào, trừ học phí, trả lại, huỷ biên lai hoặc gộp hồ sơ là một dòng, chỉ thêm chứ không sửa. Chi tiết: `SO-DU-HOC-SINH-KE-HOACH.md`.
 - **Đồng bộ** (`TuitionSync`): tính kỳ từ dữ liệu Academics (ghi danh, buổi học, hồ sơ) mỗi khi xem học phí và mỗi ngày ở Worker; idempotent nhờ unique + advisory lock theo trung tâm. Hồ sơ đã gộp (M3): khoản thu theo ghi danh nên tự đi theo hồ sơ giữ lại; biên lai của hồ sơ bị gộp được chuyển sang.
 - Đọc dữ liệu Academics bằng SQL chỉ đọc (như Academics đọc `iam`/`organization`).
 - Khoản thu lập từ ngày học sinh được ghi danh (hoặc ngày lớp bắt đầu), kể cả khi buổi đầu của em còn ở phía trước. Kỳ đầu của em vào giữa kỳ = học phí × số buổi từ lúc ghi danh đến hết kỳ ÷ số buổi của kỳ; hạn tính từ ngày ghi danh.
@@ -68,7 +69,14 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 | `POST centers/{c}/students/{id}/discounts` · `POST centers/{c}/discounts/{id}/revoke` | Chủ, quản lý | `{classId, kind, value, fromDate, toDate?, reason}` |
 | `GET/PUT centers/{c}/tuition/settings` | Xem: 3 vai trò · Sửa: chủ, quản lý | Ngân hàng, hạn đóng, email nhắc, `defaultTermMonths`, `expectedVersion` |
 | `GET me/tuition` | Học sinh | Mọi trung tâm, chỉ xem |
+| `GET centers/{c}/students/{id}/balance?kind=All\|Money\|Tuition\|Refunds&from&to&page` | 3 vai trò | Lịch sử số dư, kèm người thực hiện, lý do, mã giao dịch |
+| `POST centers/{c}/students/{id}/top-ups` | 3 vai trò | `{amount}` 10.000–20.000.000đ, bội của 1.000đ. Trả mã QR như `payment-intents`, `purpose=TopUp` |
+| `POST centers/{c}/students/{id}/refunds` | 3 vai trò | `{amount, method, reason, requestId, bankBin?, accountNumber?, accountName?}`; giữ tiền ngay. Lỗi 422 `refund_exceeds_balance` |
+| `GET centers/{c}/refunds?status=All\|Requested\|Approved\|Done&studentId&page` | 3 vai trò | Chỉ 4 số cuối tài khoản |
+| `POST centers/{c}/refunds/{id}/approve` · `…/reject` · `…/paid` · `GET …/transfer` | Chủ | `paid` cần `{paidOn, currentPassword, note?}`; `transfer` trả tài khoản đầy đủ và mã QR chuyển đi |
+| `POST centers/{c}/refunds/{id}/withdraw` | 3 vai trò; đã duyệt thì chỉ Chủ | `{reason, confirmNotTransferred}` |
+| `GET me/tuition/students/{id}/balance` · `POST …/top-ups` · `GET/POST …/refunds` · `POST …/refunds/{rid}/withdraw` | Học sinh | Như trên, chỉ hồ sơ của mình, không có tên nhân viên và ghi chú nội bộ |
 | `POST centers/{c}/students/{id}/payment-intents` | 3 vai trò | `{chargeIds?}`, bỏ trống = mọi khoản còn nợ. Trả `{code, amount, transferContent, qrPayload, bank, chargeIds, expiresAtUtc}`; `qrPayload` là chuỗi EMVCo để client vẽ mã |
 | `POST me/tuition/students/{id}/payment-intents` | Học sinh | Như trên, chỉ hồ sơ của mình |
 
-Migration: `Finance/20261023112910_InitialTuition` (schema `finance`: `class_fees`, `class_billing_anchors`, `tuition_charges`, `tuition_discounts`, `receipts`, `receipt_allocations`, `receipt_counters`, `finance_settings`); `Finance/20261031163956_PaymentIntents` (`payment_intents`); `Finance/20261228155202_TuitionTerms` (`class_fees.term_months`, `finance_settings.default_term_months`, `tuition_charges.leaving_credit*`; dữ liệu cũ thành kỳ 1 tháng).
+Migration: `Finance/20261023112910_InitialTuition` (schema `finance`: `class_fees`, `class_billing_anchors`, `tuition_charges`, `tuition_discounts`, `receipts`, `receipt_allocations`, `receipt_counters`, `finance_settings`); `Finance/20261031163956_PaymentIntents` (`payment_intents`); `Finance/20261228155202_TuitionTerms` (`class_fees.term_months`, `finance_settings.default_term_months`, `tuition_charges.leaving_credit*`; dữ liệu cũ thành kỳ 1 tháng); `Finance/20261230123807_StudentRefunds` (`refund_requests`, `refund_sources`, `receipts.held`, `receipts.refunded`, `payment_intents.purpose`, `balance_entries.refund_id`).

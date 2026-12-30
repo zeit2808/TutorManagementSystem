@@ -115,6 +115,10 @@ public sealed class TuitionStore(FinanceDbContext db, IClock clock, IServiceProv
     public Task<FinanceSettings?> FindSettingsAsync(Guid centerId, CancellationToken token) =>
         db.FinanceSettings.SingleOrDefaultAsync(x => x.CenterId == centerId, token);
 
+    public Task<long> SumRefundedAsync(Guid centerId, DateOnly from, DateOnly to, CancellationToken token) =>
+        db.RefundRequests.Where(x => x.CenterId == centerId && x.Status == RefundStatus.Paid && x.PaidOn >= from && x.PaidOn <= to)
+            .SumAsync(x => x.Amount, token);
+
     /// <summary>H12: one counter per center, handed out atomically.</summary>
     public async Task<int> NextReceiptNumberAsync(Guid centerId, CancellationToken token) =>
         (await db.Database.SqlQueryRaw<int>(

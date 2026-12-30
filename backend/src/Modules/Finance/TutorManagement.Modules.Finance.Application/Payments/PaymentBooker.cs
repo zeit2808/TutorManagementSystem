@@ -140,7 +140,7 @@ public sealed class PaymentBooker(IPaymentBookingStore store, ITuitionAcademicsR
         }
         // D6: the confirmation is queued with the receipts, so it is sent only if they commit.
         await PaymentEmails.QueueAsync(tuition, academics, ledger, booked, token);
-        await TuitionWorkflow.PersistAsync(ledger, tuition, token);
+        await TuitionWorkflow.PersistAsync(ledger, tuition, academics, token);
         await guard.CommitAsync(token);
     }
 

@@ -96,6 +96,8 @@ public interface ITuitionStore
     Task<IReadOnlyList<Receipt>> ListReceiptsOfStudentsAsync(Guid centerId, IReadOnlyCollection<Guid> studentIds,
         CancellationToken token);
     Task<FinanceSettings?> FindSettingsAsync(Guid centerId, CancellationToken token);
+    /// <summary>Paid out by the center on days in [from, to].</summary>
+    Task<long> SumRefundedAsync(Guid centerId, DateOnly from, DateOnly to, CancellationToken token);
     Task<int> NextReceiptNumberAsync(Guid centerId, CancellationToken token);
     Task<IReadOnlyList<Guid>> ListCentersWithFeesAsync(CancellationToken token);
     /// <summary>Tracked: the student's QR codes that have not been cancelled.</summary>

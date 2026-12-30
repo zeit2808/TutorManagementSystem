@@ -421,6 +421,7 @@ public sealed class RealPostgresPayrollTests
             await connection.OpenAsync();
             foreach (var centerId in new[] { family.Id, hired.Id })
             {
+                var unbalanced = await BalanceCheck.FindMismatchesAsync(connection, centerId);
                 await using var cleanup = new NpgsqlCommand("""
                     DELETE FROM finance.payroll_month_lines WHERE month_id IN (SELECT id FROM finance.payroll_months WHERE center_id = @c);
                     DELETE FROM finance.payroll_months WHERE center_id = @c;
@@ -434,6 +435,10 @@ public sealed class RealPostgresPayrollTests
                     DELETE FROM finance.pay_rates WHERE center_id = @c;
                     DELETE FROM finance.payroll_config_changes WHERE center_id = @c;
                     DELETE FROM finance.payroll_configs WHERE center_id = @c;
+                    SELECT set_config('finance.purge_balances', 'on', true);
+                    DELETE FROM finance.balance_entries WHERE center_id = @c;
+                    DELETE FROM finance.refund_requests WHERE center_id = @c;
+                    DELETE FROM finance.student_balances WHERE center_id = @c;
                     DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = @c);
                     DELETE FROM finance.receipts WHERE center_id = @c;
                     DELETE FROM finance.receipt_counters WHERE center_id = @c;
@@ -453,6 +458,7 @@ public sealed class RealPostgresPayrollTests
                     """, connection);
                 cleanup.Parameters.AddWithValue("c", centerId);
                 await cleanup.ExecuteNonQueryAsync();
+                Assert.Equal("", unbalanced);
             }
 
             await using var users = new NpgsqlCommand("DELETE FROM iam.users WHERE id IN (@a, @b)", connection);

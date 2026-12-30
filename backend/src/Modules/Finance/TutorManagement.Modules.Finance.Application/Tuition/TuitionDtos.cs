@@ -101,6 +101,9 @@ public sealed class ReceiptDto
     public long Allocated { get; set; }
     /// <summary>Part kept as the student's credit.</summary>
     public long Credit { get; set; }
+    /// <summary>Set aside for refunds not paid out yet.</summary>
+    public long Held { get; set; }
+    public long Refunded { get; set; }
     public DateOnly ReceivedOn { get; set; }
     public string? Note { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
@@ -162,7 +165,10 @@ public sealed class StudentTuitionDto
     public bool HasAccount { get; set; }
     public long Owed { get; set; }
     public long Overdue { get; set; }
+    /// <summary>Balance that can pay tuition or be refunded.</summary>
     public long Credit { get; set; }
+    /// <summary>Balance set aside for refunds in progress.</summary>
+    public long Held { get; set; }
     /// <summary>VietQR transfer content for this student ("HS000123 HOC PHI").</summary>
     public string TransferContent { get; set; } = string.Empty;
     public BankAccountDto? Bank { get; set; }
@@ -182,6 +188,8 @@ public sealed class PaymentIntentDto
     public string TransferContent { get; set; } = string.Empty;
     public string QrPayload { get; set; } = string.Empty;
     public BankAccountDto Bank { get; set; } = new();
+    /// <summary>Charges, or TopUp for money paid ahead.</summary>
+    public string Purpose { get; set; } = string.Empty;
     public List<Guid> ChargeIds { get; set; } = [];
     public DateTimeOffset ExpiresAtUtc { get; set; }
 }
@@ -275,6 +283,9 @@ public sealed class TuitionSummaryDto
     public int UnpaidCharges { get; set; }
     public long CollectedThisMonth { get; set; }
     public long Credit { get; set; }
+    /// <summary>Set aside for refunds in progress.</summary>
+    public long Held { get; set; }
+    public long RefundedThisMonth { get; set; }
     public int ClassesWithoutFee { get; set; }
     public DateOnly Today { get; set; }
 }

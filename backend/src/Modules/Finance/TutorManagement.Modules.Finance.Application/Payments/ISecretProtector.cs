@@ -25,5 +25,7 @@ public static class SecretPurposes
 
     public static string ApiToken(Guid centerId, string provider) => $"payment-config:{centerId:N}:{provider}:api-token";
 
+    public static string RefundAccount(Guid refundId) => $"refund:{refundId:N}:receiving-account";
+
     public static string ApiTokenFingerprint(string provider) => $"payment-config:{provider}:api-token-fingerprint";
 }

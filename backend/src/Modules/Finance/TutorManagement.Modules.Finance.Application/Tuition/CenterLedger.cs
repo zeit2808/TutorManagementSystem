@@ -262,14 +262,14 @@ public sealed class CenterLedger
     }
 
     /// <summary>A charge now costs less than was spread over it: give the excess back as credit (newest money first).</summary>
-    public void ReleaseExcess(TuitionCharge charge)
+    public void ReleaseExcess(TuitionCharge charge, BalanceCause cause, string? reason, Guid? actorId, DateTimeOffset now)
     {
         var excess = PaidFor(charge.Id) - charge.Amount;
         foreach (var receipt in Receipts.Where(x => !x.IsVoided && x.Allocations.Any(a => a.ChargeId == charge.Id))
                      .OrderByDescending(x => x.ReceivedOn).ThenByDescending(x => x.Number))
         {
             if (excess <= 0) break;
-            var released = receipt.Release(charge.Id, excess);
+            var released = receipt.Release(charge.Id, excess, cause, reason, actorId, now);
             AddPaid(charge.Id, -released);
             excess -= released;
         }
@@ -323,7 +323,7 @@ public sealed class CenterLedger
         foreach (var receipt in Receipts)
         {
             var owner = Resolve(receipt.StudentId);
-            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner); touched.Add(owner); Changed = _moved = true; }
+            if (owner != receipt.StudentId) { receipt.MoveToStudent(owner, now); touched.Add(owner); Changed = _moved = true; }
         }
         foreach (var discount in Discounts)
         {
@@ -332,7 +332,12 @@ public sealed class CenterLedger
         }
         foreach (var studentId in touched.Concat(Receipts.Where(x => x.Unallocated > 0).Select(x => x.StudentId)).Distinct())
             SpreadCredit(studentId, now);
+        // Whatever paid a charge this sync has just billed came from the balance: nobody has handed over money since.
+        PaidFromBalance = [.. _newCharges.Select(x => (Charge: x, Amount: PaidFor(x.Id))).Where(x => x.Amount > 0)];
     }
+
+    /// <summary>M8: new charges the last <see cref="Sync"/> paid from the student's balance, and how much.</summary>
+    public IReadOnlyList<(TuitionCharge Charge, long Amount)> PaidFromBalance { get; private set; } = [];
 
     /// <summary>Charges of the cycle running today for a class.</summary>
     public TuitionCharge[] CurrentCharges(Guid classId, DateOnly today) => CurrentCycle(classId, today) is { } cycle
@@ -501,7 +506,7 @@ public sealed class CenterLedger
             var amount = Math.Min(old.Amount, Remaining(charge));
             if (amount <= 0) continue;
             old.MoveKeptToRejoin(amount);
-            ReleaseExcess(old);
+            ReleaseExcess(old, BalanceCause.Rejoin, null, null, now);
             foreach (var receipt in Receipts.Where(x => Resolve(x.StudentId) == studentId && !x.IsVoided && x.Unallocated > 0)
                          .OrderBy(x => x.ReceivedOn).ThenBy(x => x.Number))
                 if (Remaining(charge) is > 0 and var due) AddPaid(charge.Id, receipt.Allocate(charge.Id, due, now));

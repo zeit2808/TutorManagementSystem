@@ -26,11 +26,12 @@ public static class SystemActors
 /// H10–H12: money received from one student, numbered per center. The amount is spread over that student's charges;
 /// whatever is not spread is the student's credit and is spread over charges billed later. Voiding never deletes.
 /// </summary>
-public sealed class Receipt : Entity<Guid>
+public sealed class Receipt : Entity<Guid>, IBalanceSource
 {
     public const int MaxNoteLength = 300;
     public const int MaxPayerLength = 150;
     private readonly List<ReceiptAllocation> _allocations = [];
+    private readonly List<BalanceMovement> _movements = [];
 
     private Receipt() : base(Guid.Empty) { }
 
@@ -68,13 +69,19 @@ public sealed class Receipt : Entity<Guid>
     public DateTimeOffset? VoidedAtUtc { get; private set; }
     public Guid? VoidedByUserId { get; private set; }
     public string? VoidReason { get; private set; }
+    /// <summary>Set aside for refunds not paid out yet (<see cref="RefundRequest"/>); cannot pay tuition.</summary>
+    public long Held { get; private set; }
+    /// <summary>Given back to the parent.</summary>
+    public long Refunded { get; private set; }
     public int Version { get; private set; }
     public IReadOnlyList<ReceiptAllocation> Allocations => _allocations;
 
     public bool IsVoided => VoidedAtUtc is not null;
     public long Allocated => _allocations.Sum(x => x.Amount);
     /// <summary>Credit left on this receipt.</summary>
-    public long Unallocated => IsVoided ? 0 : Amount - Allocated;
+    public long Unallocated => IsVoided ? 0 : Amount - Allocated - Held - Refunded;
+    /// <summary>S6: money that is on its way back to the parent, or already there, cannot be taken back by a void.</summary>
+    public bool HasRefund => Held > 0 || Refunded > 0;
 
     public static string FormatNumber(int number) => $"PT-{number:000000}";
 
@@ -87,8 +94,10 @@ public sealed class Receipt : Entity<Guid>
             amount <= 0 || amount > 10 * TuitionMath.MaxFee || !Enum.IsDefined(method) ||
             !IsValidText(payerName, MaxPayerLength) || !IsValidText(note, MaxNoteLength))
             throw new ArgumentException("Receipt details are invalid.");
-        return new(centerId, number, studentId, Blank(payerName), method, amount, receivedOn, Blank(note), requestId,
-            createdByUserId, now);
+        var receipt = new Receipt(centerId, number, studentId, Blank(payerName), method, amount, receivedOn, Blank(note),
+            requestId, createdByUserId, now);
+        receipt.Move(BalanceEntryKind.Deposit, amount, null, null, null, createdByUserId, now);
+        return receipt;
     }
 
     /// <summary>
@@ -117,11 +126,12 @@ public sealed class Receipt : Entity<Guid>
         if (existing is not null) existing.Add(amount);
         else _allocations.Add(new ReceiptAllocation(Id, chargeId, amount, now));
         Version++;
+        Move(BalanceEntryKind.Charge, -amount, chargeId, null, null, null, now);
         return amount;
     }
 
     /// <summary>Gives back up to <paramref name="wanted"/> from one charge to this receipt's credit.</summary>
-    public long Release(Guid chargeId, long wanted)
+    public long Release(Guid chargeId, long wanted, BalanceCause cause, string? reason, Guid? actorId, DateTimeOffset now)
     {
         var existing = _allocations.FirstOrDefault(x => x.ChargeId == chargeId);
         if (existing is null || wanted <= 0) return 0;
@@ -129,26 +139,79 @@ public sealed class Receipt : Entity<Guid>
         existing.Add(-amount);
         if (existing.Amount == 0) _allocations.Remove(existing);
         Version++;
+        Move(BalanceEntryKind.ChargeBack, amount, chargeId, cause, reason, actorId, now);
         return amount;
     }
 
     public void Void(string reason, Guid actorId, DateTimeOffset now)
     {
         if (IsVoided) throw new InvalidOperationException("The receipt is already void.");
+        if (HasRefund) throw new InvalidOperationException("Part of the receipt is held for a refund or was refunded.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 3 or > MaxNoteLength)
             throw new ArgumentException("A reason is required.");
         VoidedAtUtc = now;
         VoidedByUserId = actorId;
         VoidReason = reason.Trim();
         Version++;
+        // The allocations stay on the voided receipt as a record; in the balance they are undone, then the money leaves.
+        foreach (var line in _allocations)
+            Move(BalanceEntryKind.ChargeBack, line.Amount, line.ChargeId, BalanceCause.ReceiptVoided, VoidReason, actorId, now);
+        Move(BalanceEntryKind.DepositVoid, -Amount, null, null, VoidReason, actorId, now);
     }
 
     /// <summary>The profile was merged into another one (M3); the money follows.</summary>
-    public void MoveToStudent(Guid studentId)
+    public void MoveToStudent(Guid studentId, DateTimeOffset now)
     {
         if (studentId == Guid.Empty || studentId == StudentId) return;
-        StudentId = studentId;
+        var credit = Unallocated;
         Version++;
+        Move(BalanceEntryKind.MergeOut, -credit, null, null, null, null, now, -Held);
+        StudentId = studentId;
+        Move(BalanceEntryKind.MergeIn, credit, null, null, null, null, now, Held);
+    }
+
+    // The three steps of a refund. Only RefundRequest calls them: it writes the one balance line for all its receipts.
+
+    internal long Hold(long wanted)
+    {
+        var amount = Math.Min(wanted, Unallocated);
+        if (amount <= 0) return 0;
+        Held += amount;
+        Version++;
+        return amount;
+    }
+
+    internal void ReleaseHold(long amount)
+    {
+        if (amount <= 0 || amount > Held) throw new InvalidOperationException("That much is not held on this receipt.");
+        Held -= amount;
+        Version++;
+    }
+
+    internal void PayHold(long amount)
+    {
+        ReleaseHold(amount);
+        Refunded += amount;
+    }
+
+    /// <summary>
+    /// The movements since the last call, for the save that stores this receipt. The version makes each key name one
+    /// change of one receipt: replaying a change needs the same version, which the database accepts only once.
+    /// </summary>
+    public IReadOnlyList<BalanceMovement> TakeMovements()
+    {
+        if (_movements.Count == 0) return [];
+        BalanceMovement[] taken = [.. _movements];
+        _movements.Clear();
+        return taken;
+    }
+
+    private void Move(BalanceEntryKind kind, long amount, Guid? chargeId, BalanceCause? cause, string? reason, Guid? actorId,
+        DateTimeOffset now, long held = 0)
+    {
+        if (amount == 0 && held == 0) return;
+        _movements.Add(new BalanceMovement(BalanceMovement.NextOrder(), StudentId, kind, amount, held, Id, chargeId, null, cause,
+            reason, actorId, now, $"{Id:N}:{Version}:{kind}{(chargeId is { } charge ? $":{charge:N}" : null)}"));
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

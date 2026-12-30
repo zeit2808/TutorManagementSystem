@@ -1,5 +1,6 @@
 using TutorManagement.Infrastructure.Scheduling;
 using TutorManagement.Modules.Academics.Infrastructure.Persistence;
+using TutorManagement.Modules.Finance.Application.Payments;
 using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.IdentityAccess.Infrastructure.Persistence;
 
@@ -51,14 +52,17 @@ public sealed partial class SchedulerWorker(
     private static partial void LogSchedulerFailed(ILogger logger, Exception exception);
 }
 
-/// <summary>H15: bills new tuition cycles and reminds overdue charges. Hourly is enough; each charge is reminded once.</summary>
-public sealed partial class TuitionRemindersJob(TuitionReminders reminders, ILogger<TuitionRemindersJob> logger) : IScheduledJob
+/// <summary>
+/// H15: bills new tuition cycles, reminds overdue charges and owners about waiting refunds. Hourly is enough; each is reminded once.
+/// </summary>
+public sealed partial class TuitionRemindersJob(TuitionReminders reminders, RefundReminders refunds,
+    ILogger<TuitionRemindersJob> logger) : IScheduledJob
 {
     public const string Name = "finance.tuition-reminders";
 
     public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
     {
-        var queued = await reminders.RunAsync(cancellationToken);
+        var queued = await reminders.RunAsync(cancellationToken) + await refunds.RunAsync(cancellationToken);
         if (queued > 0)
             LogQueued(logger, queued);
         return null;
@@ -66,6 +70,23 @@ public sealed partial class TuitionRemindersJob(TuitionReminders reminders, ILog
 
     [LoggerMessage(EventId = 1004, Level = LogLevel.Information, Message = "Queued {Count} tuition reminder emails.")]
     private static partial void LogQueued(ILogger logger, int count);
+}
+
+/// <summary>Checks hourly that every student's balance adds up; owners are alerted, nothing is corrected.</summary>
+public sealed partial class BalanceAuditJob(BalanceAudit audit, ILogger<BalanceAuditJob> logger) : IScheduledJob
+{
+    public const string Name = "finance.balance-audit";
+
+    public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
+    {
+        var mismatches = await audit.RunOnceAsync(cancellationToken);
+        if (mismatches > 0)
+            LogMismatch(logger, mismatches);
+        return null;
+    }
+
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Error, Message = "{Count} student balances do not add up.")]
+    private static partial void LogMismatch(ILogger logger, int count);
 }
 
 /// <summary>Deletes security audit events past their retention, one bounded batch per run.</summary>

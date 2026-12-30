@@ -156,7 +156,7 @@ public sealed class RealPostgresTuitionRejoinTests
         }
     }
 
-    private static async Task<(Guid Center, Guid Class, Student[] Students, Guid[] Teachers)> SeedAsync(string connectionString,
+    internal static async Task<(Guid Center, Guid Class, Student[] Students, Guid[] Teachers)> SeedAsync(string connectionString,
         PaymentTestData data, Guid actor, DateTimeOffset[] starts, Func<int, int> teacherOf, int studentCount)
     {
         var marker = Guid.NewGuid().ToString("N")[..8];
@@ -189,25 +189,25 @@ public sealed class RealPostgresTuitionRejoinTests
         return (center.Id, cls.Id, students, [.. teachers.Select(x => x.Id)]);
     }
 
-    private static string ConnectionString() => Environment.GetEnvironmentVariable("TM_E2E_CONNECTION_STRING") ??
+    internal static string ConnectionString() => Environment.GetEnvironmentVariable("TM_E2E_CONNECTION_STRING") ??
         new ConfigurationBuilder().AddUserSecrets("TutorManagement.Api-LocalDevelopment").Build().GetConnectionString("MainDatabase") ??
         throw new InvalidOperationException("Configure a local test database.");
 
-    private static AcademicsDbContext Academics(string connectionString) =>
+    internal static AcademicsDbContext Academics(string connectionString) =>
         new(new DbContextOptionsBuilder<AcademicsDbContext>().UseNpgsql(connectionString).Options);
 
-    private static FinanceDbContext Finance(string connectionString) =>
+    internal static FinanceDbContext Finance(string connectionString) =>
         new(new DbContextOptionsBuilder<FinanceDbContext>().UseNpgsql(connectionString).Options);
 
-    private static readonly ServiceProvider Services = new ServiceCollection().BuildServiceProvider();
+    internal static readonly ServiceProvider Services = new ServiceCollection().BuildServiceProvider();
 
-    private sealed class MutableClock(DateTimeOffset now) : IClock
+    internal sealed class MutableClock(DateTimeOffset now) : IClock
     {
         public DateTimeOffset Now { get; set; } = now;
         public DateTimeOffset UtcNow => Now;
     }
 
-    private sealed class NoNames : IUserDirectory
+    internal sealed class NoNames : IUserDirectory
     {
         public Task<IReadOnlyDictionary<Guid, string>> GetDisplayNamesAsync(IEnumerable<Guid> userIds,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());

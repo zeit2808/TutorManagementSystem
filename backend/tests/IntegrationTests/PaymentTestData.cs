@@ -29,6 +29,7 @@ internal sealed class PaymentTestData(string connectionString) : IAsyncDisposabl
         if (_centers.Count == 0 && _emails.Count == 0) return;
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
+        var unbalanced = await BalanceCheck.FindMismatchesAsync(connection, [.. _centers]);
         await using var transaction = await connection.BeginTransactionAsync();
         await using var command = new NpgsqlCommand("""
             DELETE FROM finance.payment_audit_events WHERE center_id = ANY(@centers);
@@ -41,6 +42,10 @@ internal sealed class PaymentTestData(string connectionString) : IAsyncDisposabl
               WHERE config_id IN (SELECT id FROM finance.payment_provider_configs WHERE center_id = ANY(@centers));
             DELETE FROM finance.payment_provider_configs WHERE center_id = ANY(@centers);
             DELETE FROM finance.payment_intents WHERE center_id = ANY(@centers);
+            SELECT set_config('finance.purge_balances', 'on', true);
+            DELETE FROM finance.balance_entries WHERE center_id = ANY(@centers);
+            DELETE FROM finance.refund_requests WHERE center_id = ANY(@centers);
+            DELETE FROM finance.student_balances WHERE center_id = ANY(@centers);
             DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = ANY(@centers));
             DELETE FROM finance.receipts WHERE center_id = ANY(@centers);
             DELETE FROM finance.receipt_counters WHERE center_id = ANY(@centers);
@@ -64,5 +69,6 @@ internal sealed class PaymentTestData(string connectionString) : IAsyncDisposabl
         command.Parameters.AddWithValue("emails", _emails.ToArray());
         await command.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
+        Assert.Equal("", unbalanced);
     }
 }

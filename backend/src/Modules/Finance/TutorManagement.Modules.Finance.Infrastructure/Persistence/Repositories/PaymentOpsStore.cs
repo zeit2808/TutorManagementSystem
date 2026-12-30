@@ -406,6 +406,47 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
         return raised;
     }
 
+    public async Task<(IReadOnlyList<BalanceMismatch> Mismatches, IReadOnlyList<Guid> CentersWithOpenAlerts)> CheckBalancesAsync(
+        CancellationToken token)
+    {
+        // One statement, so it sees one moment: a payment committing meanwhile cannot look like a difference.
+        var rows = await db.Database.SqlQueryRaw<BalanceMismatch>("""
+            WITH history AS (
+                SELECT center_id, student_id, SUM(available_delta + held_delta)::bigint AS total,
+                       SUM(available_delta)::bigint AS available, SUM(held_delta)::bigint AS held
+                FROM finance.balance_entries GROUP BY center_id, student_id
+            ), unused AS (
+                SELECT r.center_id, r.student_id, SUM(r.amount - COALESCE(a.used, 0) - r.refunded)::bigint AS total,
+                       SUM(r.held)::bigint AS held
+                FROM finance.receipts r
+                LEFT JOIN (SELECT receipt_id, SUM(amount) AS used FROM finance.receipt_allocations GROUP BY receipt_id) a
+                  ON a.receipt_id = r.id
+                WHERE r.voided_at_utc IS NULL
+                GROUP BY r.center_id, r.student_id
+            ), checked AS (
+                SELECT center_id, student_id, COALESCE(b.available + b.held, 0) AS stored, COALESCE(h.total, 0) AS history,
+                       COALESCE(u.total, 0) AS unused,
+                       COALESCE(b.available, 0) = COALESCE(h.available, 0) AND COALESCE(b.held, 0) = COALESCE(h.held, 0)
+                         AND COALESCE(b.held, 0) = COALESCE(u.held, 0) AS same
+                FROM finance.student_balances b
+                FULL JOIN history h USING (center_id, student_id)
+                FULL JOIN unused u USING (center_id, student_id)
+            )
+            SELECT c.center_id AS "CenterId", c.student_id AS "StudentId",
+                   COALESCE(s.full_name || ' (' || s.code || ')', c.student_id::text) AS "Student",
+                   c.stored AS "Stored", c.history AS "History", c.unused AS "Receipts"
+            FROM checked c
+            LEFT JOIN academics.students s ON s.id = c.student_id
+            WHERE NOT c.same OR c.stored <> c.unused
+            ORDER BY c.center_id, c.student_id
+            """).ToListAsync(token);
+        var open = await db.Database.SqlQueryRaw<Guid>("""
+            SELECT DISTINCT center_id AS "Value" FROM finance.payment_alerts
+            WHERE state IN ('Open', 'Acknowledged') AND kind = @kind
+            """, P("kind", NpgsqlDbType.Varchar, AlertKinds.Balance)).ToListAsync(token);
+        return (rows, open);
+    }
+
     public async Task<MonitorSnapshot> ReadMonitorSnapshotAsync(DateTimeOffset now, CancellationToken token)
     {
         var configs = await db.Database.SqlQueryRaw<MonitorConfigRow>("""

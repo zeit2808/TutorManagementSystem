@@ -15,6 +15,9 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     public DbSet<TuitionDiscount> TuitionDiscounts => Set<TuitionDiscount>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<ReceiptAllocation> ReceiptAllocations => Set<ReceiptAllocation>();
+    public DbSet<StudentBalance> StudentBalances => Set<StudentBalance>();
+    public DbSet<BalanceEntry> BalanceEntries => Set<BalanceEntry>();
+    public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
     public DbSet<FinanceSettings> FinanceSettings => Set<FinanceSettings>();
     public DbSet<PaymentIntent> PaymentIntents => Set<PaymentIntent>();
     public DbSet<PaymentProviderConfig> PaymentProviderConfigs => Set<PaymentProviderConfig>();
@@ -34,6 +37,49 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     public DbSet<PayrollClosedMonth> PayrollMonths => Set<PayrollClosedMonth>();
     public DbSet<PayrollCarry> PayrollCarries => Set<PayrollCarry>();
     public DbSet<PayrollMonthEvent> PayrollMonthEvents => Set<PayrollMonthEvent>();
+
+    /// <summary>
+    /// Every save also writes the balance lines of the money its receipts and refunds moved (docs/SO-DU-HOC-SINH-KE-HOACH.md), so
+    /// receipt, allocation, line and balance commit together or not at all, whichever code path asked for the save.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        foreach (var center in TakeMovements())
+        {
+            var students = center.Select(x => x.StudentId).Distinct().ToArray();
+            var balances = await BalancesOf(center.Key, students).ToListAsync(cancellationToken);
+            Write(center.Key, center, balances);
+        }
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        foreach (var center in TakeMovements())
+            Write(center.Key, center, [.. BalancesOf(center.Key, center.Select(x => x.StudentId).Distinct().ToArray())]);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private IGrouping<Guid, BalanceMovement>[] TakeMovements() => ChangeTracker.Entries<IBalanceSource>().ToArray()
+        .SelectMany(x => x.Entity.TakeMovements().Select(m => (x.Entity.CenterId, Movement: m)))
+        .OrderBy(x => x.Movement.Order).GroupBy(x => x.CenterId, x => x.Movement).ToArray();
+
+    private IQueryable<StudentBalance> BalancesOf(Guid centerId, Guid[] students) =>
+        StudentBalances.AsTracking().Where(x => x.CenterId == centerId && students.Contains(x.StudentId));
+
+    private void Write(Guid centerId, IEnumerable<BalanceMovement> movements, List<StudentBalance> balances)
+    {
+        var byStudent = balances.ToDictionary(x => x.StudentId);
+        foreach (var movement in movements)
+        {
+            if (!byStudent.TryGetValue(movement.StudentId, out var balance))
+            {
+                byStudent[movement.StudentId] = balance = new StudentBalance(centerId, movement.StudentId);
+                StudentBalances.Add(balance);
+            }
+            BalanceEntries.Add(balance.Apply(movement));
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

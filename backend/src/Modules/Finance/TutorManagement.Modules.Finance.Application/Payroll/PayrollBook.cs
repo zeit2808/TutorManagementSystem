@@ -49,6 +49,7 @@ public sealed class MonthFigures
     public List<UnassignedMoney> Unassigned { get; } = [];
     public long Collected { get; set; }
     public long Prepaid { get; set; }
+    public long Refunded { get; set; }
     public long UnassignedTotal => Unassigned.Sum(x => x.Amount);
     public long Expenses { get; set; }
     public long Shareable { get; set; }
@@ -201,7 +202,8 @@ public sealed class PayrollBook
         foreach (var receipt in Receipts.Where(x => !x.IsVoided && x.ReceivedOn >= figures.Month && x.ReceivedOn <= end))
         {
             figures.Collected += receipt.Amount;
-            figures.Prepaid += receipt.Unallocated;
+            figures.Prepaid += receipt.Unallocated + receipt.Held;
+            figures.Refunded += receipt.Refunded;
             foreach (var allocation in receipt.Allocations)
             {
                 if (allocation.Amount <= 0 || !Charges.TryGetValue(allocation.ChargeId, out var charge)) continue;
