@@ -192,6 +192,15 @@ public sealed class TuitionCharge : Entity<Guid>
         Version++;
     }
 
+    /// <summary>H21: the student came back to the class in the same cycle; money kept when they left pays the new charge.</summary>
+    public void MoveKeptToRejoin(long amount)
+    {
+        if (EndedOn is null) throw new InvalidOperationException("The cycle did not end early.");
+        if (amount <= 0 || amount > Amount) throw new ArgumentOutOfRangeException(nameof(amount));
+        Amount -= amount;
+        Version++;
+    }
+
     /// <summary>A merged profile keeps its enrollments; the charge follows them to the kept profile.</summary>
     public void MoveToStudent(Guid studentId)
     {

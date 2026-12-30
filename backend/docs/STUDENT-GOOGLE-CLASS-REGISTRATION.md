@@ -71,7 +71,7 @@ Trong Visual Studio: nhấp phải project `TutorManagement.Api` → **Manage Us
 
    Tối đa 10 `classIds` khác nhau. Kết quả 201 có hai đơn `Pending`, cùng `submissionId`, khác `id` và `classId`. `GET /my/class-applications` chỉ trả đơn của Student đang đăng nhập.
 
-8. Gửi lại **đúng key + đúng nội dung**: 200, cùng các `id`, không tạo bản ghi mới. Cùng key nhưng đổi tên hoặc lớp: 409 `idempotency_key_reused`. Key mới nhưng chọn lớp đã Pending/Approved: 409 `class_already_applied`.
+8. Gửi lại **đúng key + đúng nội dung**: 200, cùng các `id`, không tạo bản ghi mới. Cùng key nhưng đổi tên hoặc lớp: 409 `idempotency_key_reused`. Key mới nhưng chọn lớp đang chờ duyệt: 409 `class_already_applied`; lớp đang học: 409 `student_already_enrolled`. Đã rút khỏi lớp thì gửi đơn lại được.
 
 ### Trung tâm duyệt riêng từng lớp
 

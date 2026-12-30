@@ -87,7 +87,7 @@ public sealed class ClassApplicationConfiguration : IEntityTypeConfiguration<Cla
         builder.HasOne<TeachingClass>().WithMany().HasForeignKey(x => new { x.CenterId, x.ClassId })
             .HasPrincipalKey(x => new { x.CenterId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.CenterId, x.UserId, x.ClassId }).IsUnique()
-            .HasFilter("status IN ('Pending', 'Approved')").HasDatabaseName("ux_class_applications_active_choice");
+            .HasFilter("status = 'Pending'").HasDatabaseName("ux_class_applications_active_choice");
         builder.HasIndex(x => new { x.CenterId, x.UserId, x.IdempotencyKey, x.ClassId }).IsUnique()
             .HasDatabaseName("ux_class_applications_idempotency_choice");
         builder.HasIndex(x => new { x.CenterId, x.Status, x.SubmittedAtUtc });

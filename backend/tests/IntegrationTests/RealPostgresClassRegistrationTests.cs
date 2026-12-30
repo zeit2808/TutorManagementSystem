@@ -152,6 +152,20 @@ public sealed class RealPostgresClassRegistrationTests
             Assert.Contains("(CLS-", rejection.Subject, StringComparison.Ordinal);
             Assert.All(firstMails, x => Assert.Contains("https://app.example.com/student", x.Body, StringComparison.Ordinal));
             Assert.Single(await mailbox.EmailOutboxMessages.AsNoTracking().Where(x => x.Recipient == secondUser.Email).ToListAsync());
+
+            // Still in the class: refused. Withdrawn earlier: the approved application no longer blocks a new one.
+            Task<TutorManagement.SharedKernel.Primitives.Result<SubmittedClassApplications>> AgainAsync() => WithWorkflowAsync(academicOptions, clock, flow =>
+                flow.SubmitAsync(center.Id, secondUser.Id, "Same Student Name", "Phụ huynh Một", "0912345678",
+                    [third.Id], Guid.NewGuid().ToString(), default));
+            Assert.Equal(ClassRegistrationErrors.AlreadyEnrolled, (await AgainAsync()).Error);
+            var leaving = await (from enrollment in verify.Enrollments
+                                 join student in verify.Students on enrollment.StudentId equals student.Id
+                                 where student.UserId == secondUser.Id
+                                 select enrollment).SingleAsync();
+            leaving.Withdraw(clock.UtcNow, "Nghỉ một thời gian", reviewer.Id);
+            await verify.SaveChangesAsync();
+            Assert.True((await AgainAsync()).IsSuccess);
+            Assert.Equal(ClassRegistrationErrors.AlreadyApplied, (await AgainAsync()).Error);
         }
         finally
         {
