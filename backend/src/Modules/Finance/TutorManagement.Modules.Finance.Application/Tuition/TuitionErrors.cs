@@ -49,6 +49,10 @@ public static class TuitionErrors
     public static readonly Error BankNotConfigured = new("tuition_bank_not_configured",
         "The center has not set up a bank account for transfers.");
     public static readonly Error NothingToPay = new("tuition_nothing_to_pay", "The student has no open charges.");
+    public static readonly Error InvalidTopUp = new("validation_error",
+        "amount must be 10,000–20,000,000 VND and a multiple of 1,000.", "amount");
+    public static readonly Error ReceiptRefunded = new("receipt_refunded",
+        "Part of this receipt is held for a refund or was refunded, so it cannot be voided. Reject or withdraw the refund first.");
     public static readonly Error AlreadyVoided = new("receipt_already_voided", "The receipt is already void.");
     public static readonly Error ConcurrentChange = new("tuition_concurrent_change",
         "Tuition data was changed by another request. Reload and try again.");

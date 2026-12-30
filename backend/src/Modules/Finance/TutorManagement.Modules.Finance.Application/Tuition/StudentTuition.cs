@@ -64,7 +64,7 @@ public sealed class TuitionReminders(ITuitionStore store, ITuitionAcademicsReade
                 if (outgoing.Count > 0) await store.QueueEmailsAsync(outgoing, token);
                 sent += outgoing.Count;
             }
-            await TuitionWorkflow.PersistAsync(ledger, store, token);
+            await TuitionWorkflow.PersistAsync(ledger, store, reader, token);
             await guard.CommitAsync(token);
         }
         return sent;

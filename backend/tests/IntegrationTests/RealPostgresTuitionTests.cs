@@ -422,6 +422,7 @@ public sealed class RealPostgresTuitionTests
             await using var cleanup = new NpgsqlCommand("""
                 SELECT set_config('finance.purge_balances', 'on', true);
                 DELETE FROM finance.balance_entries WHERE center_id = @c;
+                DELETE FROM finance.refund_requests WHERE center_id = @c;
                 DELETE FROM finance.student_balances WHERE center_id = @c;
                 DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = @c);
                 DELETE FROM finance.receipts WHERE center_id = @c;

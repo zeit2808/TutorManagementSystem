@@ -6,7 +6,8 @@ using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.Finance.Domain.Payments;
 using TutorManagement.Modules.Finance.Domain.Tuition;
 using TutorManagement.Modules.Finance.Infrastructure.Persistence.Repositories;
-using TutorManagement.Modules.IdentityAccess.Contracts.Members;
+using TutorManagement.Modules.IdentityAccess.Domain.Authentication;
+using TutorManagement.Modules.IdentityAccess.Infrastructure.Persistence;
 using static TutorManagement.IntegrationTests.RealPostgresTuitionRejoinTests;
 using static TutorManagement.Modules.Finance.Domain.Tuition.BalanceEntryKind;
 
@@ -21,7 +22,7 @@ public sealed class RealPostgresStudentBalanceTests
 {
     private static readonly DateTimeOffset Past = Local(1, 1, 8);
 
-    private static DateTimeOffset Local(int month, int day, int hour = 18) =>
+    internal static DateTimeOffset Local(int month, int day, int hour = 18) =>
         new DateTimeOffset(2026, month, day, hour, 0, 0, TimeSpan.FromHours(7)).ToUniversalTime();
 
     [LocalPostgresFact]
@@ -168,8 +169,9 @@ public sealed class RealPostgresStudentBalanceTests
     }
 
     /// <summary>One class at 800.000đ a month with eight sessions in March and two in April; today is 02/03.</summary>
-    private sealed class Fixture : IAsyncDisposable
+    internal sealed class Fixture : IAsyncDisposable
     {
+        private readonly List<Guid> _users = [];
         private readonly PaymentTestData _data = new(RealPostgresTuitionRejoinTests.ConnectionString());
 
         public string ConnectionString { get; } = RealPostgresTuitionRejoinTests.ConnectionString();
@@ -245,6 +247,39 @@ public sealed class RealPostgresStudentBalanceTests
             await command.ExecuteNonQueryAsync();
         }
 
+        /// <summary>Gives the student a login with an email address; both are removed with the fixture.</summary>
+        public async Task<(Guid UserId, string Email)> Login(Guid student)
+        {
+            var user = User.CreateExternal($"hs-{Guid.NewGuid():N}@example.invalid", Past);
+            _users.Add(user.Id);
+            _data.Email(user.Email);
+            await using (var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(ConnectionString).Options))
+            {
+                db.Users.Add(user);
+                await db.SaveChangesAsync();
+            }
+            await using var connection = new NpgsqlConnection(ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("UPDATE academics.students SET user_id = @user WHERE id = @student", connection);
+            command.Parameters.AddWithValue("user", user.Id);
+            command.Parameters.AddWithValue("student", student);
+            await command.ExecuteNonQueryAsync();
+            return (user.Id, user.Email);
+        }
+
+        public async Task<string[]> Emails(string recipient)
+        {
+            await using var connection = new NpgsqlConnection(ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                "SELECT subject || E'\n' || body FROM iam.email_outbox_messages WHERE recipient = @to ORDER BY created_at_utc", connection);
+            command.Parameters.AddWithValue("to", recipient);
+            await using var rows = await command.ExecuteReaderAsync();
+            var result = new List<string>();
+            while (await rows.ReadAsync()) result.Add(rows.GetString(0));
+            return [.. result];
+        }
+
         public async Task Sql(string sql)
         {
             await using var connection = new NpgsqlConnection(ConnectionString);
@@ -277,21 +312,31 @@ public sealed class RealPostgresStudentBalanceTests
             var receipts = await db.Receipts.AsNoTracking().Include(x => x.Allocations).Where(x => x.CenterId == Id && x.VoidedAtUtc == null).ToListAsync();
             foreach (var balance in balances)
             {
-                long running = 0;
+                long running = 0, held = 0;
                 var seq = 0;
                 foreach (var entry in entries.Where(x => x.StudentId == balance.StudentId).OrderBy(x => x.Seq))
                 {
                     Assert.Equal(++seq, entry.Seq);
                     Assert.Equal(running += entry.AvailableDelta, entry.AvailableAfter);
+                    Assert.Equal(held += entry.HeldDelta, entry.HeldAfter);
                 }
-                Assert.Equal((running, seq), (balance.Available, balance.LastSeq));
+                Assert.Equal((running, held, seq), (balance.Available, balance.Held, balance.LastSeq));
             }
             Assert.Equal(receipts.Sum(x => x.Unallocated), balances.Sum(x => x.Available));
-            Assert.Equal(receipts.Sum(x => x.Amount), balances.Sum(x => x.Available) + receipts.Sum(x => x.Amount - x.Unallocated));
+            Assert.Equal(receipts.Sum(x => x.Held), balances.Sum(x => x.Held));
+            Assert.Equal(receipts.Sum(x => x.Amount), balances.Sum(x => x.Available + x.Held) + receipts.Sum(x => x.Allocated + x.Refunded));
             var (mismatches, _) = await new PaymentOpsStore(db, new PaymentPullStore(db)).CheckBalancesAsync(default);
             Assert.DoesNotContain(mismatches, x => x.CenterId == Id);
         }
 
-        public ValueTask DisposeAsync() => _data.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            await _data.DisposeAsync();
+            await using var connection = new NpgsqlConnection(ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("DELETE FROM iam.users WHERE id = ANY(@ids)", connection);
+            command.Parameters.AddWithValue("ids", _users.ToArray());
+            await command.ExecuteNonQueryAsync();
+        }
     }
 }

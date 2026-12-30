@@ -18,6 +18,8 @@ public static class DependencyInjection
         services.AddFinanceReminders(connectionString);
         services.AddScoped<TuitionWorkflow>();
         services.AddScoped<PaymentIntentWorkflow>();
+        services.AddScoped<BalanceHistoryQuery>();
+        services.AddScoped<RefundWorkflow>();
         services.AddScoped<PaymentProviderWorkflow>();
         services.AddScoped<FinanceSettingsWorkflow>();
         services.AddScoped<PaymentQueueWorkflow>();
@@ -79,7 +81,9 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", FinanceDbContext.Schema)));
         services.AddScoped<ITuitionStore, TuitionStore>();
         services.AddScoped<ITuitionAcademicsReader, TuitionAcademicsReader>();
+        services.AddScoped<IStudentBalanceStore, StudentBalanceStore>();
         services.AddScoped<TuitionReminders>();
+        services.AddScoped<RefundReminders>();
         // Built on first use: hosts that never read payment secrets need no keys configured.
         services.AddSingleton<ISecretProtector>(provider =>
             new AesGcmSecretProtector(PaymentSecretOptions.From(provider.GetRequiredService<IConfiguration>())));

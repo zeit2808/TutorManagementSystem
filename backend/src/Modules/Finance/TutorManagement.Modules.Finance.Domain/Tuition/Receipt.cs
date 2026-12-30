@@ -26,11 +26,10 @@ public static class SystemActors
 /// H10–H12: money received from one student, numbered per center. The amount is spread over that student's charges;
 /// whatever is not spread is the student's credit and is spread over charges billed later. Voiding never deletes.
 /// </summary>
-public sealed class Receipt : Entity<Guid>
+public sealed class Receipt : Entity<Guid>, IBalanceSource
 {
     public const int MaxNoteLength = 300;
     public const int MaxPayerLength = 150;
-    private static long _order;
     private readonly List<ReceiptAllocation> _allocations = [];
     private readonly List<BalanceMovement> _movements = [];
 
@@ -70,13 +69,19 @@ public sealed class Receipt : Entity<Guid>
     public DateTimeOffset? VoidedAtUtc { get; private set; }
     public Guid? VoidedByUserId { get; private set; }
     public string? VoidReason { get; private set; }
+    /// <summary>Set aside for refunds not paid out yet (<see cref="RefundRequest"/>); cannot pay tuition.</summary>
+    public long Held { get; private set; }
+    /// <summary>Given back to the parent.</summary>
+    public long Refunded { get; private set; }
     public int Version { get; private set; }
     public IReadOnlyList<ReceiptAllocation> Allocations => _allocations;
 
     public bool IsVoided => VoidedAtUtc is not null;
     public long Allocated => _allocations.Sum(x => x.Amount);
     /// <summary>Credit left on this receipt.</summary>
-    public long Unallocated => IsVoided ? 0 : Amount - Allocated;
+    public long Unallocated => IsVoided ? 0 : Amount - Allocated - Held - Refunded;
+    /// <summary>S6: money that is on its way back to the parent, or already there, cannot be taken back by a void.</summary>
+    public bool HasRefund => Held > 0 || Refunded > 0;
 
     public static string FormatNumber(int number) => $"PT-{number:000000}";
 
@@ -141,6 +146,7 @@ public sealed class Receipt : Entity<Guid>
     public void Void(string reason, Guid actorId, DateTimeOffset now)
     {
         if (IsVoided) throw new InvalidOperationException("The receipt is already void.");
+        if (HasRefund) throw new InvalidOperationException("Part of the receipt is held for a refund or was refunded.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 3 or > MaxNoteLength)
             throw new ArgumentException("A reason is required.");
         VoidedAtUtc = now;
@@ -159,9 +165,33 @@ public sealed class Receipt : Entity<Guid>
         if (studentId == Guid.Empty || studentId == StudentId) return;
         var credit = Unallocated;
         Version++;
-        Move(BalanceEntryKind.MergeOut, -credit, null, null, null, null, now);
+        Move(BalanceEntryKind.MergeOut, -credit, null, null, null, null, now, -Held);
         StudentId = studentId;
-        Move(BalanceEntryKind.MergeIn, credit, null, null, null, null, now);
+        Move(BalanceEntryKind.MergeIn, credit, null, null, null, null, now, Held);
+    }
+
+    // The three steps of a refund. Only RefundRequest calls them: it writes the one balance line for all its receipts.
+
+    internal long Hold(long wanted)
+    {
+        var amount = Math.Min(wanted, Unallocated);
+        if (amount <= 0) return 0;
+        Held += amount;
+        Version++;
+        return amount;
+    }
+
+    internal void ReleaseHold(long amount)
+    {
+        if (amount <= 0 || amount > Held) throw new InvalidOperationException("That much is not held on this receipt.");
+        Held -= amount;
+        Version++;
+    }
+
+    internal void PayHold(long amount)
+    {
+        ReleaseHold(amount);
+        Refunded += amount;
     }
 
     /// <summary>
@@ -177,10 +207,10 @@ public sealed class Receipt : Entity<Guid>
     }
 
     private void Move(BalanceEntryKind kind, long amount, Guid? chargeId, BalanceCause? cause, string? reason, Guid? actorId,
-        DateTimeOffset now)
+        DateTimeOffset now, long held = 0)
     {
-        if (amount == 0) return;
-        _movements.Add(new BalanceMovement(Interlocked.Increment(ref _order), StudentId, kind, amount, Id, chargeId, cause,
+        if (amount == 0 && held == 0) return;
+        _movements.Add(new BalanceMovement(BalanceMovement.NextOrder(), StudentId, kind, amount, held, Id, chargeId, null, cause,
             reason, actorId, now, $"{Id:N}:{Version}:{kind}{(chargeId is { } charge ? $":{charge:N}" : null)}"));
     }
 

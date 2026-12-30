@@ -332,7 +332,12 @@ public sealed class CenterLedger
         }
         foreach (var studentId in touched.Concat(Receipts.Where(x => x.Unallocated > 0).Select(x => x.StudentId)).Distinct())
             SpreadCredit(studentId, now);
+        // Whatever paid a charge this sync has just billed came from the balance: nobody has handed over money since.
+        PaidFromBalance = [.. _newCharges.Select(x => (Charge: x, Amount: PaidFor(x.Id))).Where(x => x.Amount > 0)];
     }
+
+    /// <summary>M8: new charges the last <see cref="Sync"/> paid from the student's balance, and how much.</summary>
+    public IReadOnlyList<(TuitionCharge Charge, long Amount)> PaidFromBalance { get; private set; } = [];
 
     /// <summary>Charges of the cycle running today for a class.</summary>
     public TuitionCharge[] CurrentCharges(Guid classId, DateOnly today) => CurrentCycle(classId, today) is { } cycle

@@ -416,7 +416,8 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
                        SUM(available_delta)::bigint AS available, SUM(held_delta)::bigint AS held
                 FROM finance.balance_entries GROUP BY center_id, student_id
             ), unused AS (
-                SELECT r.center_id, r.student_id, SUM(r.amount - COALESCE(a.used, 0))::bigint AS total
+                SELECT r.center_id, r.student_id, SUM(r.amount - COALESCE(a.used, 0) - r.refunded)::bigint AS total,
+                       SUM(r.held)::bigint AS held
                 FROM finance.receipts r
                 LEFT JOIN (SELECT receipt_id, SUM(amount) AS used FROM finance.receipt_allocations GROUP BY receipt_id) a
                   ON a.receipt_id = r.id
@@ -425,7 +426,8 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
             ), checked AS (
                 SELECT center_id, student_id, COALESCE(b.available + b.held, 0) AS stored, COALESCE(h.total, 0) AS history,
                        COALESCE(u.total, 0) AS unused,
-                       COALESCE(b.available, 0) = COALESCE(h.available, 0) AND COALESCE(b.held, 0) = COALESCE(h.held, 0) AS same
+                       COALESCE(b.available, 0) = COALESCE(h.available, 0) AND COALESCE(b.held, 0) = COALESCE(h.held, 0)
+                         AND COALESCE(b.held, 0) = COALESCE(u.held, 0) AS same
                 FROM finance.student_balances b
                 FULL JOIN history h USING (center_id, student_id)
                 FULL JOIN unused u USING (center_id, student_id)

@@ -537,7 +537,7 @@ public sealed class PayrollWorkflow(
                 if (sync)
                 {
                     ledger.Sync(FinanceTime.LocalDate(now), now);
-                    await TuitionWorkflow.PersistAsync(ledger, tuition, token);
+                    await TuitionWorkflow.PersistAsync(ledger, tuition, tuitionReader, token);
                 }
 
                 receipts = ledger.Receipts;
@@ -622,7 +622,7 @@ public sealed class PayrollWorkflow(
             CanReopen = only is null && book.LatestClosed == month,
             Pool = only is not null || figures.Mode != PayrollMode.RevenueShare ? null : new PayrollPoolDto
             {
-                Collected = figures.Collected, Prepaid = figures.Prepaid, Unassigned = figures.UnassignedTotal,
+                Collected = figures.Collected, Prepaid = figures.Prepaid, Refunded = figures.Refunded, Unassigned = figures.UnassignedTotal,
                 Expenses = figures.Expenses, Distributable = figures.Distributable,
                 UnassignedItems = figures.Unassigned.GroupBy(x => (x.ClassId, x.PeriodStart, x.PeriodEnd))
                     .Select(g => new PayrollUnassignedDto

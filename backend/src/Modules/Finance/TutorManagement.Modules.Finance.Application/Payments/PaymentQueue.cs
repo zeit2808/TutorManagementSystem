@@ -116,7 +116,7 @@ public sealed class PaymentQueueWorkflow(ITuitionStore store, ITuitionAcademicsR
         await store.AddAsync(PaymentAuditEvent.Record(centerId, actorId, "transfer_assigned", "bank_transaction", transfer.Id,
             before, JsonSerializer.Serialize(new { studentId, receipt = Receipt.FormatNumber(number) }, Json), now), token);
         await PaymentEmails.QueueAsync(store, academics, ledger, [receipt], token);
-        try { await TuitionWorkflow.PersistAsync(ledger, store, token); }
+        try { await TuitionWorkflow.PersistAsync(ledger, store, academics, token); }
         catch (TuitionPersistenceException) { return Result<BankTransferDto>.Failure(QueueErrors.Version); }
         await guard.CommitAsync(token);
         return Result<BankTransferDto>.Success(View(transfer, ledger.Students.ToDictionary(x => x.Id), [],

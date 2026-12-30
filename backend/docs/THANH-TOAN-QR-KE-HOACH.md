@@ -28,7 +28,7 @@ Mặc định, đổi được nếu bạn muốn:
 | D2 | Nội dung cũ `HS000123 HOC PHI` | Vẫn khớp trong giai đoạn chuyển tiếp, mã QR mới được ưu tiên |
 | D3 | Học sinh tự tạo QR | Có. Số tiền = các khoản đã chọn, mặc định tất cả khoản còn nợ, không sửa tay |
 | D4 | Hạn mã QR | 7 ngày. Quá hạn vẫn ghi nhận tiền |
-| D5 | Hoàn tiền | Ngoài phạm vi đợt này |
+| D5 | Hoàn tiền | Ngoài phạm vi đợt này; đã làm sau ở `SO-DU-HOC-SINH-KE-HOACH.md` |
 | D6 | Báo cho phụ huynh | Email và trong app |
 | D7 | Đổi tài khoản ngân hàng | Chỉ Chủ, nhập lại mật khẩu, email cảnh báo |
 | D8 | Quyền hàng chờ | Gán: Chủ, QL, NV. Bỏ qua ("không phải học phí", bắt buộc lý do): Chủ, QL |

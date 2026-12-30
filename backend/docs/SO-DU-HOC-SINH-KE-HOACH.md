@@ -1,6 +1,6 @@
 # Số dư riêng của từng học sinh: kế hoạch
 
-Trạng thái: **đã chốt nghiệp vụ 30/12/2026; Đợt 1 đã viết code (30/12), Đợt 2–5 chưa làm**. Module `Finance`. Liên quan: `HOC-PHI.md` (H7, H11, H12, H18–H21), `THANH-TOAN-QR-KE-HOACH.md`.
+Trạng thái: **đã chốt nghiệp vụ 30/12/2026; Đợt 1–4 đã viết code (30/12), Đợt 5 dừng lại chờ đo trên sandbox SePay**. Module `Finance`. Liên quan: `HOC-PHI.md` (H7, H11, H12, H18–H21), `THANH-TOAN-QR-KE-HOACH.md`.
 
 ## 1. Quyết định đã chốt
 
@@ -116,6 +116,10 @@ Mỗi em có hai con số: **Dùng được** và **Đang giữ**. Cả hai đ�
 5. Đang "Chờ chuyển" mà rút lại: phải xác nhận chưa chuyển. Giao dịch tiền ra đến sau vẫn được bắt và cảnh báo Chủ.
 6. Giao dịch hoàn bị ngân hàng trả về là một khoản **tiền vào mới**, vào hàng chờ và gán lại cho em đó.
 
+**Đang chạy (Đợt 4):** bước 3 và phần "giao dịch tiền ra đến sau" của bước 5 thuộc Đợt 5, **chưa có**. Hiện mọi lần hoàn đều do Chủ xác nhận bằng mật khẩu và ghi "chưa đối chiếu ngân hàng". Bước 6: tiền bị trả về vào hàng chờ tiền vào như mọi khoản khác, trung tâm tự gán lại.
+
+Số tài khoản nhận hoàn được mã hoá bằng cùng khoá với thông tin SePay (`Payments:EncryptionKeys`), kể cả khi trung tâm chưa nối SePay. **Đổi khoá (A7) phải mã hoá lại cả `refund_requests.account_encrypted`.**
+
 ## 6. Đối soát với bên thứ ba
 
 Giữ nguyên cách đang chạy: **chỉ dữ liệu từ API SePay mới được ghi tiền**, webhook chỉ là chuông.
@@ -131,6 +135,8 @@ Giữ nguyên cách đang chạy: **chỉ dữ liệu từ API SePay mới đư�
 - Tiền mặt không có bên thứ ba xác nhận. Màn hình luôn tách "đã đối chiếu ngân hàng" và "ghi tay".
 
 **Phải đo trước trên sandbox, không đạt thì dừng Đợt 5 và dùng xác nhận tay:** API có trả giao dịch tiền ra không; nội dung `HT…` có còn nguyên không; `accumulated` có giá trị thật không, trên tài khoản thật có khác không.
+
+**Tình trạng 30/12/2026:** chưa đo được, vì cần kết nối SePay của trung tâm và một giao dịch tiền ra thử. Các kiểm tra tiền ra và `accumulated` trong bảng trên chưa có; kiểm tra tiền vào và sổ số dư đã chạy. Việc cần làm để mở lại Đợt 5: nối SePay sandbox, tạo một giao dịch tiền ra có nội dung `HT000001 HOAN HOC PHI`, rồi xem API trả về gì.
 
 ## 7. Màn hình
 

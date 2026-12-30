@@ -37,12 +37,17 @@ public abstract class TuitionControllerBase : ControllerBase
     {
         var response = ApiResponse<object>.Failure([new ApiError(error.Code, error.Message, error.Field)],
             HttpContext.TraceIdentifier, error.Message);
-        if (error == TuitionErrors.NotFound) return NotFound(response);
-        if (error == TuitionErrors.BankChangeOwnerOnly) return StatusCode(StatusCodes.Status403Forbidden, response);
+        if (error == TuitionErrors.NotFound || error == RefundErrors.NotFound) return NotFound(response);
+        if (error == TuitionErrors.BankChangeOwnerOnly || error == RefundErrors.OwnerOnly) return StatusCode(StatusCodes.Status403Forbidden, response);
         if (error.Code == "validation_error") return BadRequest(response);
         if (error.Code == TuitionErrors.ConcurrentChange.Code) return Conflict(response);
         return UnprocessableEntity(response);
     }
+
+    protected bool IsOwner() => HttpContext.Items[CenterAccessPolicyNames.RoleItemKey] as string == "CenterOwner";
+
+    protected static RefundInput Input(CreateRefundRequest x) =>
+        new(x.Amount, x.Method, x.BankBin, x.AccountNumber, x.AccountName, x.Reason, x.RequestId);
 
     protected IActionResult Done<T>(Result<T> result) =>
         result.IsSuccess ? Ok(HttpContext.ToApiResponse(result.Value)) : Failure(result.Error);
@@ -231,10 +236,9 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         [FromServices] FinanceSettingsWorkflow settings, CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        var isOwner = HttpContext.Items[CenterAccessPolicyNames.RoleItemKey] as string == "CenterOwner";
         var origin = new RequestOrigin(HttpContext.Connection.RemoteIpAddress?.ToString(),
             Request.Headers.UserAgent.ToString(), HttpContext.TraceIdentifier);
-        return Done(await settings.UpdateAsync(centerId, actor, isOwner, request.BankBin, request.BankAccountNumber,
+        return Done(await settings.UpdateAsync(centerId, actor, IsOwner(), request.BankBin, request.BankAccountNumber,
             request.BankAccountName, request.DueDays, request.EmailReminders, request.DefaultTermMonths,
             request.ExpectedVersion, request.CurrentPassword, origin, token));
     }

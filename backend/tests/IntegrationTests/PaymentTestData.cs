@@ -44,6 +44,7 @@ internal sealed class PaymentTestData(string connectionString) : IAsyncDisposabl
             DELETE FROM finance.payment_intents WHERE center_id = ANY(@centers);
             SELECT set_config('finance.purge_balances', 'on', true);
             DELETE FROM finance.balance_entries WHERE center_id = ANY(@centers);
+            DELETE FROM finance.refund_requests WHERE center_id = ANY(@centers);
             DELETE FROM finance.student_balances WHERE center_id = ANY(@centers);
             DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = ANY(@centers));
             DELETE FROM finance.receipts WHERE center_id = ANY(@centers);

@@ -1,4 +1,5 @@
 using TutorManagement.Application.Abstractions.Clock;
+using TutorManagement.Modules.Finance.Application.Payments;
 using TutorManagement.Modules.Finance.Domain.Tuition;
 using TutorManagement.Modules.IdentityAccess.Contracts.Members;
 using TutorManagement.SharedKernel.Primitives;
@@ -68,7 +69,8 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
             UnpaidCharges = charges.Count(x => x.Remaining > 0),
             CollectedThisMonth = ledger.Receipts.Where(x => !x.IsVoided && x.ReceivedOn.Year == today.Year &&
                 x.ReceivedOn.Month == today.Month).Sum(x => x.Amount),
-            Credit = ledger.Receipts.Sum(x => x.Unallocated),
+            Credit = ledger.Receipts.Sum(x => x.Unallocated), Held = ledger.Receipts.Sum(x => x.Held),
+            RefundedThisMonth = await store.SumRefundedAsync(centerId, new DateOnly(today.Year, today.Month, 1), today, token),
             ClassesWithoutFee = ledger.Classes.Values.Count(x => !x.IsArchived && !billedClasses.Contains(x.Id) &&
                 ledger.Enrollments.Any(e => e.ClassId == x.Id && e.WithdrawnAtUtc is null)),
             Today = today
@@ -322,6 +324,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         var receipt = ledger.Receipts.FirstOrDefault(x => x.Id == receiptId);
         if (receipt is null) return Result<ReceiptDto>.Failure(TuitionErrors.NotFound);
         if (receipt.IsVoided) return Result<ReceiptDto>.Failure(TuitionErrors.AlreadyVoided);
+        if (receipt.HasRefund) return Result<ReceiptDto>.Failure(TuitionErrors.ReceiptRefunded);
         ledger.VoidReceipt(receipt, reason, actorId, now);
         ledger.SpreadCredit(receipt.StudentId, now);
         // K16: the transfer is still real money; it goes back to the queue to be assigned again.
@@ -477,19 +480,22 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         now = clock.UtcNow;
         today = FinanceTime.LocalDate(now);
         ledger.Sync(today, now);
-        await PersistAsync(ledger, store, token);
+        await PersistAsync(ledger, store, reader, token);
         await guard.CommitAsync(token);
         return (ledger, today);
     }
 
-    internal static async Task PersistAsync(CenterLedger ledger, ITuitionStore store, CancellationToken token)
+    /// <summary>Saves what the ledger changed and tells students whose balance paid a new cycle (M8), in the same transaction.</summary>
+    internal static async Task PersistAsync(CenterLedger ledger, ITuitionStore store, ITuitionAcademicsReader reader,
+        CancellationToken token)
     {
         foreach (var anchor in ledger.NewAnchors) await store.AddAsync(anchor, token);
         foreach (var charge in ledger.NewCharges) await store.AddAsync(charge, token);
+        await PaymentEmails.QueueDeductionsAsync(store, reader, ledger, token);
         await store.SaveAsync(token);
     }
 
-    private Task PersistAsync(CenterLedger ledger, CancellationToken token) => PersistAsync(ledger, store, token);
+    private Task PersistAsync(CenterLedger ledger, CancellationToken token) => PersistAsync(ledger, store, reader, token);
 
     private async Task<ReceiptDto> ReceiptViewAsync(CenterLedger ledger, Receipt receipt, CancellationToken token)
     {

@@ -80,7 +80,7 @@ openssl rand -base64 32   # chạy một lần cho mỗi biến: POSTGRES_PASSWO
                           # PAYMENTS_ENCRYPTION_KEY_K1, PAYMENTS_FINGERPRINT_KEY, SEQ_ADMIN_PASSWORD
 ```
 
-- `PAYMENTS_ENCRYPTION_KEY_K1` mã hoá thông tin tài khoản SePay của các trung tâm trong database. **Mất khoá này là mất dữ liệu đó.** Lưu bản sao ở nơi an toàn ngoài máy chủ (trình quản lý mật khẩu).
+- `PAYMENTS_ENCRYPTION_KEY_K1` mã hoá thông tin tài khoản SePay của các trung tâm **và số tài khoản phụ huynh nhận hoàn tiền** trong database. Bắt buộc có, kể cả khi chưa trung tâm nào nối SePay. **Mất khoá này là mất dữ liệu đó.** Lưu bản sao ở nơi an toàn ngoài máy chủ (trình quản lý mật khẩu).
 - Đổi `JWT_SIGNING_KEY` làm mọi người dùng phải đăng nhập lại; không mất dữ liệu.
 - `POSTGRES_PASSWORD` chỉ có tác dụng **lần đầu** tạo database. Đổi sau đó phải đổi cả trong Postgres (`ALTER USER`).
 

@@ -1360,6 +1360,10 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("receipt_id");
 
+                    b.Property<Guid?>("RefundId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("refund_id");
+
                     b.Property<int>("Seq")
                         .HasColumnType("integer")
                         .HasColumnName("seq");
@@ -1375,6 +1379,9 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ReceiptId")
                         .HasDatabaseName("ix_balance_entries_receipt");
+
+                    b.HasIndex("RefundId")
+                        .HasDatabaseName("ix_balance_entries_refund");
 
                     b.HasIndex("CenterId", "IdempotencyKey")
                         .IsUnique()
@@ -1586,6 +1593,14 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at_utc");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Charges")
+                        .HasColumnName("purpose");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1639,6 +1654,10 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<long>("Held")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1662,6 +1681,10 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("ReceivedOn")
                         .HasColumnType("date")
                         .HasColumnName("received_on");
+
+                    b.Property<long>("Refunded")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refunded");
 
                     b.Property<Guid?>("RequestId")
                         .HasColumnType("uuid")
@@ -1722,6 +1745,8 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("receipts", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_receipts_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_receipts_refund", "held >= 0 AND refunded >= 0 AND held + refunded <= amount AND (voided_at_utc IS NULL OR held + refunded = 0)");
                         });
                 });
 
@@ -1759,6 +1784,177 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("receipt_allocations", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_receipt_allocations_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.RefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("AccountEncrypted")
+                        .HasColumnType("bytea")
+                        .HasColumnName("account_encrypted");
+
+                    b.Property<string>("AccountKeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("account_key_id");
+
+                    b.Property<string>("AccountLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("account_last4");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at_utc");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<string>("BankBin")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("bank_bin");
+
+                    b.Property<Guid>("CenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("center_id");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("close_reason");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("method");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<DateTimeOffset?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at_utc");
+
+                    b.Property<Guid?>("PaidByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paid_by_user_id");
+
+                    b.Property<DateOnly?>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<string>("PaymentNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("payment_note");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("RemindedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminded_at_utc");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<bool>("RequestedByStudent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requested_by_student");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CenterId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refund_requests_number");
+
+                    b.HasIndex("CenterId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refund_requests_request");
+
+                    b.HasIndex("CenterId", "Status")
+                        .HasDatabaseName("ix_refund_requests_status");
+
+                    b.HasIndex("CenterId", "StudentId")
+                        .HasDatabaseName("ix_refund_requests_student");
+
+                    b.ToTable("refund_requests", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_refund_requests_account", "method <> 'BankTransfer' OR (bank_bin IS NOT NULL AND account_last4 IS NOT NULL AND account_encrypted IS NOT NULL AND account_key_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_refund_requests_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.RefundSource", b =>
+                {
+                    b.Property<Guid>("RefundId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("refund_id");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.HasKey("RefundId", "ReceiptId");
+
+                    b.HasIndex("ReceiptId")
+                        .HasDatabaseName("ix_refund_sources_receipt");
+
+                    b.ToTable("refund_sources", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_refund_sources_amount", "amount > 0");
                         });
                 });
 
@@ -2102,6 +2298,12 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_balance_entries_receipt");
 
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.RefundRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RefundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_balance_entries_refund");
+
                     b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.StudentBalance", null)
                         .WithMany()
                         .HasForeignKey("CenterId", "StudentId")
@@ -2127,9 +2329,31 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_receipt_allocations_receipt");
                 });
 
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.RefundSource", b =>
+                {
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.Receipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_sources_receipt");
+
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.RefundRequest", null)
+                        .WithMany("Sources")
+                        .HasForeignKey("RefundId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_sources_refund");
+                });
+
             modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.Receipt", b =>
                 {
                     b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.RefundRequest", b =>
+                {
+                    b.Navigation("Sources");
                 });
 #pragma warning restore 612, 618
         }

@@ -47,7 +47,7 @@ internal static class TuitionViews
             Id = x.Id, Number = x.Number, NumberText = Domain.Tuition.Receipt.FormatNumber(x.Number), StudentId = x.StudentId,
             StudentCode = student?.Code ?? string.Empty, StudentName = student?.FullName ?? string.Empty,
             PayerName = x.PayerName, Method = x.Method.ToString(), Amount = x.Amount, Allocated = x.Allocated,
-            Credit = x.IsVoided ? 0 : x.Unallocated, ReceivedOn = x.ReceivedOn, Note = x.Note, CreatedAtUtc = x.CreatedAtUtc,
+            Credit = x.IsVoided ? 0 : x.Unallocated, Held = x.Held, Refunded = x.Refunded, ReceivedOn = x.ReceivedOn, Note = x.Note, CreatedAtUtc = x.CreatedAtUtc,
             Source = x.Source.ToString(), BankTransactionId = x.BankTransactionId,
             CreatedByName = x.CreatedByUserId == SystemActors.PaymentFeed ? "Tự động (SePay)" : names.GetValueOrDefault(x.CreatedByUserId),
             VoidedAtUtc = x.VoidedAtUtc,
@@ -99,6 +99,7 @@ internal static class TuitionViews
             StudentName = student.FullName, ParentName = student.ParentName, ParentPhone = student.ParentPhone,
             HasAccount = student.UserId.HasValue, Owed = charges.Sum(x => x.Remaining),
             Overdue = charges.Where(x => x.Status == "Overdue").Sum(x => x.Remaining), Credit = ledger.CreditOf(student.Id),
+            Held = ledger.Receipts.Where(x => x.StudentId == student.Id).Sum(x => x.Held),
             TransferContent = TransferContent(student.Code),
             Bank = settings.HasBankAccount ? new BankAccountDto
             {

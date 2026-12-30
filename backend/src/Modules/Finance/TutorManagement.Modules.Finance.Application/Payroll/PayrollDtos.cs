@@ -164,6 +164,8 @@ public sealed class PayrollPoolDto
 {
     public long Collected { get; init; }
     public long Prepaid { get; init; }
+    /// <summary>Part of the money collected that month that was given back to parents since; it was never shared.</summary>
+    public long Refunded { get; init; }
     public long Unassigned { get; init; }
     public long Expenses { get; init; }
     public long Distributable { get; init; }

@@ -17,6 +17,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     public DbSet<ReceiptAllocation> ReceiptAllocations => Set<ReceiptAllocation>();
     public DbSet<StudentBalance> StudentBalances => Set<StudentBalance>();
     public DbSet<BalanceEntry> BalanceEntries => Set<BalanceEntry>();
+    public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
     public DbSet<FinanceSettings> FinanceSettings => Set<FinanceSettings>();
     public DbSet<PaymentIntent> PaymentIntents => Set<PaymentIntent>();
     public DbSet<PaymentProviderConfig> PaymentProviderConfigs => Set<PaymentProviderConfig>();
@@ -38,7 +39,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     public DbSet<PayrollMonthEvent> PayrollMonthEvents => Set<PayrollMonthEvent>();
 
     /// <summary>
-    /// Every save also writes the balance lines of the money its receipts moved (docs/SO-DU-HOC-SINH-KE-HOACH.md), so
+    /// Every save also writes the balance lines of the money its receipts and refunds moved (docs/SO-DU-HOC-SINH-KE-HOACH.md), so
     /// receipt, allocation, line and balance commit together or not at all, whichever code path asked for the save.
     /// </summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
@@ -59,7 +60,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    private IGrouping<Guid, BalanceMovement>[] TakeMovements() => ChangeTracker.Entries<Receipt>().ToArray()
+    private IGrouping<Guid, BalanceMovement>[] TakeMovements() => ChangeTracker.Entries<IBalanceSource>().ToArray()
         .SelectMany(x => x.Entity.TakeMovements().Select(m => (x.Entity.CenterId, Movement: m)))
         .OrderBy(x => x.Movement.Order).GroupBy(x => x.CenterId, x => x.Movement).ToArray();
 

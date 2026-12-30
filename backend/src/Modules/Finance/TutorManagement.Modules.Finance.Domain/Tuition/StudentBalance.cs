@@ -17,7 +17,13 @@ public enum BalanceEntryKind
     DepositVoid = 5,
     /// <summary>The profile was merged into another one (M3): its credit leaves here and enters there.</summary>
     MergeOut = 6,
-    MergeIn = 7
+    MergeIn = 7,
+    /// <summary>S5: a refund was asked for; its money is set aside so nothing else can use it.</summary>
+    RefundHold = 8,
+    /// <summary>The refund was rejected or withdrawn; its money can be used again.</summary>
+    RefundRelease = 9,
+    /// <summary>The money was given back.</summary>
+    RefundPaid = 10
 }
 
 /// <summary>Why money came back from a cycle.</summary>
@@ -36,11 +42,28 @@ public enum BalanceCause
 }
 
 /// <summary>
-/// One movement of money, reported by the <see cref="Receipt"/> it happened on. Whoever saves the receipt also writes
-/// these to the student's balance history in the same save, so no path can move money without a line for it.
+/// One movement of money, reported by the <see cref="Receipt"/> or <see cref="RefundRequest"/> it happened on. Whoever
+/// saves that also writes these to the student's balance history in the same save, so no path can move money without a
+/// line for it.
 /// </summary>
-public sealed record BalanceMovement(long Order, Guid StudentId, BalanceEntryKind Kind, long Available, Guid ReceiptId,
-    Guid? ChargeId, BalanceCause? Cause, string? Reason, Guid? ActorId, DateTimeOffset At, string Key);
+public sealed record BalanceMovement(long Order, Guid StudentId, BalanceEntryKind Kind, long Available, long Held,
+    Guid? ReceiptId, Guid? ChargeId, Guid? RefundId, BalanceCause? Cause, string? Reason, Guid? ActorId, DateTimeOffset At,
+    string Key)
+{
+    private static long _order;
+
+    /// <summary>Movements of one save are written in the order they happened, across receipts and refunds.</summary>
+    public static long NextOrder() => Interlocked.Increment(ref _order);
+}
+
+/// <summary>Something money moves on.</summary>
+public interface IBalanceSource
+{
+    Guid CenterId { get; }
+
+    /// <summary>The movements since the last call, for the save that stores this object.</summary>
+    IReadOnlyList<BalanceMovement> TakeMovements();
+}
 
 /// <summary>
 /// S1: money a student has paid in one center and not used yet. Never negative; what is owed stays on the charges.
@@ -68,9 +91,10 @@ public sealed class StudentBalance
     public BalanceEntry Apply(BalanceMovement movement)
     {
         if (movement.StudentId != StudentId) throw new ArgumentException("The movement belongs to another student.", nameof(movement));
-        if (Available + movement.Available < 0)
+        if (Available + movement.Available < 0 || Held + movement.Held < 0)
             throw new InvalidOperationException($"The balance of student {StudentId} would become negative.");
         Available += movement.Available;
+        Held += movement.Held;
         LastSeq++;
         return new BalanceEntry(this, movement);
     }
@@ -90,10 +114,12 @@ public sealed class BalanceEntry : Entity<Guid>
         Seq = balance.LastSeq;
         Kind = movement.Kind;
         AvailableDelta = movement.Available;
+        HeldDelta = movement.Held;
         AvailableAfter = balance.Available;
         HeldAfter = balance.Held;
         ReceiptId = movement.ReceiptId;
         ChargeId = movement.ChargeId;
+        RefundId = movement.RefundId;
         Cause = movement.Cause;
         Reason = movement.Reason;
         ActorUserId = movement.ActorId;
@@ -111,6 +137,7 @@ public sealed class BalanceEntry : Entity<Guid>
     public long HeldAfter { get; private set; }
     public Guid? ReceiptId { get; private set; }
     public Guid? ChargeId { get; private set; }
+    public Guid? RefundId { get; private set; }
     public BalanceCause? Cause { get; private set; }
     public string? Reason { get; private set; }
     /// <summary>Null when the system did it on its own (credit paying a new cycle, following a merge).</summary>

@@ -119,7 +119,12 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
 {
     public void Configure(EntityTypeBuilder<Receipt> builder)
     {
-        builder.ToTable("receipts", t => t.HasCheckConstraint("ck_receipts_amount", "amount > 0"));
+        builder.ToTable("receipts", t =>
+        {
+            t.HasCheckConstraint("ck_receipts_amount", "amount > 0");
+            t.HasCheckConstraint("ck_receipts_refund",
+                "held >= 0 AND refunded >= 0 AND held + refunded <= amount AND (voided_at_utc IS NULL OR held + refunded = 0)");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.CenterId).HasColumnName("center_id");
@@ -140,6 +145,9 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property(x => x.VoidedByUserId).HasColumnName("voided_by_user_id");
         builder.Property(x => x.VoidReason).HasColumnName("void_reason").HasMaxLength(Receipt.MaxNoteLength);
         builder.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
+        builder.Property(x => x.Held).HasColumnName("held");
+        builder.Property(x => x.Refunded).HasColumnName("refunded");
+        builder.Ignore(x => x.HasRefund);
         builder.Ignore(x => x.IsVoided);
         builder.Ignore(x => x.Allocated);
         builder.Ignore(x => x.Unallocated);
@@ -171,6 +179,8 @@ public sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paymen
         builder.Property(x => x.StudentId).HasColumnName("student_id");
         builder.Property(x => x.Code).HasColumnName("code").HasMaxLength(PaymentCode.Length);
         builder.Property(x => x.Amount).HasColumnName("amount");
+        builder.Property(x => x.Purpose).HasColumnName("purpose").HasConversion<string>().HasMaxLength(16)
+            .HasDefaultValue(PaymentPurpose.Charges).HasSentinel(PaymentPurpose.Charges);
         builder.Property(x => x.ChargeIds).HasColumnName("charge_ids");
         builder.Property(x => x.BankBin).HasColumnName("bank_bin").HasMaxLength(6);
         builder.Property(x => x.AccountNumber).HasColumnName("account_number").HasMaxLength(20);

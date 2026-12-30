@@ -52,14 +52,17 @@ public sealed partial class SchedulerWorker(
     private static partial void LogSchedulerFailed(ILogger logger, Exception exception);
 }
 
-/// <summary>H15: bills new tuition cycles and reminds overdue charges. Hourly is enough; each charge is reminded once.</summary>
-public sealed partial class TuitionRemindersJob(TuitionReminders reminders, ILogger<TuitionRemindersJob> logger) : IScheduledJob
+/// <summary>
+/// H15: bills new tuition cycles, reminds overdue charges and owners about waiting refunds. Hourly is enough; each is reminded once.
+/// </summary>
+public sealed partial class TuitionRemindersJob(TuitionReminders reminders, RefundReminders refunds,
+    ILogger<TuitionRemindersJob> logger) : IScheduledJob
 {
     public const string Name = "finance.tuition-reminders";
 
     public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
     {
-        var queued = await reminders.RunAsync(cancellationToken);
+        var queued = await reminders.RunAsync(cancellationToken) + await refunds.RunAsync(cancellationToken);
         if (queued > 0)
             LogQueued(logger, queued);
         return null;
