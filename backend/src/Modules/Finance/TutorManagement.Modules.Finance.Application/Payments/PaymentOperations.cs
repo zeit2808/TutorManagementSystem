@@ -92,6 +92,13 @@ public interface IPaymentOpsStore
     Task<IReadOnlyList<RaisedAlert>> ApplyAlertsAsync(Guid centerId, IReadOnlyList<AlertDraft> drafts,
         IReadOnlyCollection<string> resolvableKinds, DateTimeOffset now, CancellationToken token);
 
+    /// <summary>
+    /// Students whose stored balance differs from their history, or from what their live receipts have not used
+    /// (B1 and B2 of docs/SO-DU-HOC-SINH-KE-HOACH.md), and centers with an open balance alert (so it can close).
+    /// </summary>
+    Task<(IReadOnlyList<BalanceMismatch> Mismatches, IReadOnlyList<Guid> CentersWithOpenAlerts)> CheckBalancesAsync(
+        CancellationToken token);
+
     Task<MonitorSnapshot> ReadMonitorSnapshotAsync(DateTimeOffset now, CancellationToken token);
 
     /// <summary>Centers with a connection that is on whose digest for <paramref name="today"/> was not sent yet.</summary>
@@ -303,6 +310,36 @@ public sealed class PaymentReconciler(IPaymentOpsStore ops, IEnumerable<IBankFee
             _ => kind
         };
     }
+}
+
+/// <summary>All amounts for one student: the stored balance, the sum of its history, and the unused part of live receipts.</summary>
+public sealed record BalanceMismatch(Guid CenterId, Guid StudentId, string Student, long Stored, long History, long Receipts);
+
+/// <summary>
+/// Hourly, for every center with or without a bank feed: balances must add up. A difference means a bug or an edit made
+/// outside the app, so owners are told and nothing is corrected automatically.
+/// </summary>
+public sealed class BalanceAudit(IPaymentOpsStore ops, PaymentAlertBook alerts)
+{
+    private const int MaxPerCenter = 20;
+
+    /// <param name="onlyCenterId">Limits alerts to one center (tests; a shared database has others).</param>
+    public async Task<int> RunOnceAsync(CancellationToken token, Guid? onlyCenterId = null)
+    {
+        var (mismatches, open) = await ops.CheckBalancesAsync(token);
+        var byCenter = mismatches.ToLookup(x => x.CenterId);
+        foreach (var centerId in byCenter.Select(x => x.Key).Union(open))
+        {
+            if (onlyCenterId is { } only && centerId != only) continue;
+            await alerts.ApplyAsync(centerId, [.. byCenter[centerId].Take(MaxPerCenter).Select(Draft)], [AlertKinds.Balance], token);
+        }
+        return mismatches.Count;
+    }
+
+    private static AlertDraft Draft(BalanceMismatch x) => new($"balance:{x.StudentId}", AlertKinds.Balance,
+        $"Số dư của {x.Student} không khớp",
+        $"Số dư đang lưu {PaymentAlertBook.Money(x.Stored)}, cộng lịch sử được {PaymentAlertBook.Money(x.History)}, tiền chưa dùng trên " +
+        $"biên lai {PaymentAlertBook.Money(x.Receipts)}. Hệ thống không tự sửa: hãy báo kỹ thuật trước khi thu hoặc huỷ biên lai của em này.");
 }
 
 /// <summary>

@@ -340,7 +340,11 @@ public sealed class TuitionPerformanceTests(ITestOutputHelper output)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
+        var unbalanced = await BalanceCheck.FindMismatchesAsync(connection, seeded.CenterId);
         await using var cleanup = new NpgsqlCommand("""
+            SELECT set_config('finance.purge_balances', 'on', true);
+            DELETE FROM finance.balance_entries WHERE center_id = @c;
+            DELETE FROM finance.student_balances WHERE center_id = @c;
             DELETE FROM finance.receipt_allocations WHERE receipt_id IN (SELECT id FROM finance.receipts WHERE center_id = @c);
             DELETE FROM finance.receipts WHERE center_id = @c;
             DELETE FROM finance.receipt_counters WHERE center_id = @c;
@@ -363,6 +367,7 @@ public sealed class TuitionPerformanceTests(ITestOutputHelper output)
         cleanup.Parameters.AddWithValue("c", seeded.CenterId);
         cleanup.Parameters.AddWithValue("owner", seeded.OwnerId);
         await cleanup.ExecuteNonQueryAsync();
+        Assert.Equal("", unbalanced);
     }
 
     private static DateTime Local(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Vietnam).DateTime;

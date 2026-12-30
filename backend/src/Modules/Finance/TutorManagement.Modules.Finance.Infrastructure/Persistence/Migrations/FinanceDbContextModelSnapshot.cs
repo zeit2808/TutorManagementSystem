@@ -1296,6 +1296,100 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.BalanceEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<long>("AvailableAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("available_after");
+
+                    b.Property<long>("AvailableDelta")
+                        .HasColumnType("bigint")
+                        .HasColumnName("available_delta");
+
+                    b.Property<string>("Cause")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("cause");
+
+                    b.Property<Guid>("CenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("center_id");
+
+                    b.Property<Guid?>("ChargeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charge_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<long>("HeldAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held_after");
+
+                    b.Property<long>("HeldDelta")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held_delta");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargeId")
+                        .HasDatabaseName("ix_balance_entries_charge");
+
+                    b.HasIndex("ReceiptId")
+                        .HasDatabaseName("ix_balance_entries_receipt");
+
+                    b.HasIndex("CenterId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_balance_entries_key");
+
+                    b.HasIndex("CenterId", "StudentId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ux_balance_entries_seq");
+
+                    b.ToTable("balance_entries", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_balance_entries_not_negative", "available_after >= 0 AND held_after >= 0");
+                        });
+                });
+
             modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.ClassBillingAnchor", b =>
                 {
                     b.Property<Guid>("CenterId")
@@ -1668,6 +1762,37 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.StudentBalance", b =>
+                {
+                    b.Property<Guid>("CenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("center_id");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<long>("Available")
+                        .HasColumnType("bigint")
+                        .HasColumnName("available");
+
+                    b.Property<long>("Held")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held");
+
+                    b.Property<int>("LastSeq")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("last_seq");
+
+                    b.HasKey("CenterId", "StudentId");
+
+                    b.ToTable("student_balances", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_student_balances_not_negative", "available >= 0 AND held >= 0");
+                        });
+                });
+
             modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.TuitionCharge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1961,6 +2086,28 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.BalanceEntry", b =>
+                {
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.TuitionCharge", null)
+                        .WithMany()
+                        .HasForeignKey("ChargeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_balance_entries_charge");
+
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.Receipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_balance_entries_receipt");
+
+                    b.HasOne("TutorManagement.Modules.Finance.Domain.Tuition.StudentBalance", null)
+                        .WithMany()
+                        .HasForeignKey("CenterId", "StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_balance_entries_balance");
                 });
 
             modelBuilder.Entity("TutorManagement.Modules.Finance.Domain.Tuition.ReceiptAllocation", b =>

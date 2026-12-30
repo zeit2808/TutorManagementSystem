@@ -30,7 +30,9 @@ public sealed class Receipt : Entity<Guid>
 {
     public const int MaxNoteLength = 300;
     public const int MaxPayerLength = 150;
+    private static long _order;
     private readonly List<ReceiptAllocation> _allocations = [];
+    private readonly List<BalanceMovement> _movements = [];
 
     private Receipt() : base(Guid.Empty) { }
 
@@ -87,8 +89,10 @@ public sealed class Receipt : Entity<Guid>
             amount <= 0 || amount > 10 * TuitionMath.MaxFee || !Enum.IsDefined(method) ||
             !IsValidText(payerName, MaxPayerLength) || !IsValidText(note, MaxNoteLength))
             throw new ArgumentException("Receipt details are invalid.");
-        return new(centerId, number, studentId, Blank(payerName), method, amount, receivedOn, Blank(note), requestId,
-            createdByUserId, now);
+        var receipt = new Receipt(centerId, number, studentId, Blank(payerName), method, amount, receivedOn, Blank(note),
+            requestId, createdByUserId, now);
+        receipt.Move(BalanceEntryKind.Deposit, amount, null, null, null, createdByUserId, now);
+        return receipt;
     }
 
     /// <summary>
@@ -117,11 +121,12 @@ public sealed class Receipt : Entity<Guid>
         if (existing is not null) existing.Add(amount);
         else _allocations.Add(new ReceiptAllocation(Id, chargeId, amount, now));
         Version++;
+        Move(BalanceEntryKind.Charge, -amount, chargeId, null, null, null, now);
         return amount;
     }
 
     /// <summary>Gives back up to <paramref name="wanted"/> from one charge to this receipt's credit.</summary>
-    public long Release(Guid chargeId, long wanted)
+    public long Release(Guid chargeId, long wanted, BalanceCause cause, string? reason, Guid? actorId, DateTimeOffset now)
     {
         var existing = _allocations.FirstOrDefault(x => x.ChargeId == chargeId);
         if (existing is null || wanted <= 0) return 0;
@@ -129,6 +134,7 @@ public sealed class Receipt : Entity<Guid>
         existing.Add(-amount);
         if (existing.Amount == 0) _allocations.Remove(existing);
         Version++;
+        Move(BalanceEntryKind.ChargeBack, amount, chargeId, cause, reason, actorId, now);
         return amount;
     }
 
@@ -141,14 +147,41 @@ public sealed class Receipt : Entity<Guid>
         VoidedByUserId = actorId;
         VoidReason = reason.Trim();
         Version++;
+        // The allocations stay on the voided receipt as a record; in the balance they are undone, then the money leaves.
+        foreach (var line in _allocations)
+            Move(BalanceEntryKind.ChargeBack, line.Amount, line.ChargeId, BalanceCause.ReceiptVoided, VoidReason, actorId, now);
+        Move(BalanceEntryKind.DepositVoid, -Amount, null, null, VoidReason, actorId, now);
     }
 
     /// <summary>The profile was merged into another one (M3); the money follows.</summary>
-    public void MoveToStudent(Guid studentId)
+    public void MoveToStudent(Guid studentId, DateTimeOffset now)
     {
         if (studentId == Guid.Empty || studentId == StudentId) return;
-        StudentId = studentId;
+        var credit = Unallocated;
         Version++;
+        Move(BalanceEntryKind.MergeOut, -credit, null, null, null, null, now);
+        StudentId = studentId;
+        Move(BalanceEntryKind.MergeIn, credit, null, null, null, null, now);
+    }
+
+    /// <summary>
+    /// The movements since the last call, for the save that stores this receipt. The version makes each key name one
+    /// change of one receipt: replaying a change needs the same version, which the database accepts only once.
+    /// </summary>
+    public IReadOnlyList<BalanceMovement> TakeMovements()
+    {
+        if (_movements.Count == 0) return [];
+        BalanceMovement[] taken = [.. _movements];
+        _movements.Clear();
+        return taken;
+    }
+
+    private void Move(BalanceEntryKind kind, long amount, Guid? chargeId, BalanceCause? cause, string? reason, Guid? actorId,
+        DateTimeOffset now)
+    {
+        if (amount == 0) return;
+        _movements.Add(new BalanceMovement(Interlocked.Increment(ref _order), StudentId, kind, amount, Id, chargeId, cause,
+            reason, actorId, now, $"{Id:N}:{Version}:{kind}{(chargeId is { } charge ? $":{charge:N}" : null)}"));
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

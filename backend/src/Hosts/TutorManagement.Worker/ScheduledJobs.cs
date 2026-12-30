@@ -1,5 +1,6 @@
 using TutorManagement.Infrastructure.Scheduling;
 using TutorManagement.Modules.Academics.Infrastructure.Persistence;
+using TutorManagement.Modules.Finance.Application.Payments;
 using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.IdentityAccess.Infrastructure.Persistence;
 
@@ -66,6 +67,23 @@ public sealed partial class TuitionRemindersJob(TuitionReminders reminders, ILog
 
     [LoggerMessage(EventId = 1004, Level = LogLevel.Information, Message = "Queued {Count} tuition reminder emails.")]
     private static partial void LogQueued(ILogger logger, int count);
+}
+
+/// <summary>Checks hourly that every student's balance adds up; owners are alerted, nothing is corrected.</summary>
+public sealed partial class BalanceAuditJob(BalanceAudit audit, ILogger<BalanceAuditJob> logger) : IScheduledJob
+{
+    public const string Name = "finance.balance-audit";
+
+    public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
+    {
+        var mismatches = await audit.RunOnceAsync(cancellationToken);
+        if (mismatches > 0)
+            LogMismatch(logger, mismatches);
+        return null;
+    }
+
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Error, Message = "{Count} student balances do not add up.")]
+    private static partial void LogMismatch(ILogger logger, int count);
 }
 
 /// <summary>Deletes security audit events past their retention, one bounded batch per run.</summary>

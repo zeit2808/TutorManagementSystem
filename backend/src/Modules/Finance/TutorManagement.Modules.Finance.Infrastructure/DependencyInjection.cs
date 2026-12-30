@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<PaymentAlertBook>();
         services.AddScoped<PaymentReconciler>();
         services.AddScoped<PaymentMonitor>();
+        services.AddScoped<BalanceAudit>();
         return services;
     }
 

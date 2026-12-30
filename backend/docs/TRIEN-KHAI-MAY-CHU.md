@@ -181,6 +181,8 @@ dc up -d                # db-migrator chạy migration mới trước, rồi api
 docker image prune -f   # xoá image cũ không dùng
 ```
 
+**Riêng bản có migration `StudentBalances`:** chạy `dc stop api worker` trước `dc up -d`, và không quay lại bản cũ hơn sau đó. Bản cũ không ghi sổ số dư, nên tiền thu bằng bản cũ sẽ làm số dư lệch (hệ thống sẽ báo Chủ).
+
 Quay lại bản cũ: đặt lại tag cũ và chạy lại 2 lệnh trên. **Chú ý:** migration đã chạy thì không tự quay lại. Bản cũ vẫn chạy được nếu migration mới chỉ *thêm* (bảng, cột cho phép rỗng). Migration xoá hoặc đổi tên cột cần kế hoạch riêng, ghi trong mô tả PR.
 
 Khi `compose.yaml`, `compose.prod.yaml` hoặc `Caddyfile` đổi: `git pull` trong `/opt/tutor/src` trước, rồi `dc up -d` (Caddy tự khởi động lại khi file cấu hình đổi qua `up -d`; nếu không thì `dc restart caddy`).

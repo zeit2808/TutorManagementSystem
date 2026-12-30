@@ -353,7 +353,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         if (charge.EndedOn is not null) return Result<ChargeDto>.Failure(TuitionErrors.ChargeEnded);
         if (amount > charge.ListAmount - charge.DiscountAmount) return Result<ChargeDto>.Failure(TuitionErrors.InvalidAdjustment);
         charge.Adjust(amount, sessions, reason, actorId, now);
-        ledger.ReleaseExcess(charge);
+        ledger.ReleaseExcess(charge, BalanceCause.Reduction, reason?.Trim(), actorId, now);
         ledger.SpreadCredit(charge.StudentId, now);
         await PersistAsync(ledger, token);
         await guard.CommitAsync(token);
@@ -385,7 +385,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         if (charge.LeavingCredit - amount > ledger.CreditOf(charge.StudentId))
             return Result<ChargeDto>.Failure(TuitionErrors.LeavingCreditSpent);
         charge.CreditOnLeaving(amount, reason, actorId, now);
-        ledger.ReleaseExcess(charge);
+        ledger.ReleaseExcess(charge, BalanceCause.LeavingCredit, reason?.Trim(), actorId, now);
         ledger.SpreadCredit(charge.StudentId, now);
         await PersistAsync(ledger, token);
         await guard.CommitAsync(token);
@@ -417,7 +417,8 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         var mine = ledger.Discounts.Where(x => x.StudentId == studentId && x.ClassId == classId).ToArray();
         foreach (var charge in ledger.Charges.Where(x => x.StudentId == studentId && x.ClassId == classId &&
                      discount.AppliesTo(x.PeriodStart)))
-            if (charge.Reprice(mine)) ledger.ReleaseExcess(charge);
+            if (charge.Reprice(mine))
+                ledger.ReleaseExcess(charge, BalanceCause.Discount, discount.Reason, actorId, now);
         ledger.SpreadCredit(studentId, now);
         await PersistAsync(ledger, token);
         await guard.CommitAsync(token);

@@ -155,11 +155,7 @@ public sealed class RealPostgresTuitionTermTests
                 """);
         Assert.Equal(400_000, (await Run(x => x.StudentAccountAsync(center.Id, an.Id, default))).Value.Credit);
         Assert.Equal(TuitionErrors.LeavingCreditSpent, (await Run(x => x.CreditOnLeavingAsync(center.Id, left.Id, 0, null, actor, default))).Error);
-        await using (var db = new FinanceDbContext(options))
-        {
-            await db.ReceiptAllocations.Where(x => x.ChargeId == spent).ExecuteDeleteAsync();
-            await db.TuitionCharges.Where(x => x.Id == spent).ExecuteDeleteAsync();
-        }
+        Assert.True((await Run(x => x.AdjustChargeAsync(center.Id, spent, 500_000, null, "Không thu nữa", actor, default))).IsSuccess);
         Assert.True((await Run(x => x.CreditOnLeavingAsync(center.Id, left.Id, 0, null, actor, default))).IsSuccess);
         var undone = (await Run(x => x.StudentAccountAsync(center.Id, an.Id, default))).Value;
         Assert.Equal((0L, 0L), (undone.Credit, undone.Owed));
@@ -170,7 +166,7 @@ public sealed class RealPostgresTuitionTermTests
         Assert.Equal([2, 3, 4], binhAll.Select(x => x.CycleNumber));
         Assert.Equal([1_800_000L, 800_000L, 800_000L], binhAll.Select(x => x.Amount));
         Assert.Equal([new DateOnly(2026, 3, 1), new DateOnly(2026, 6, 1), new DateOnly(2026, 7, 1)], binhAll.Select(x => x.PeriodStart));
-        Assert.Single(await Charges(an.Id));
+        Assert.Single(await Charges(an.Id), x => x.Id != spent);
     }
 
     private sealed class MutableClock(DateTimeOffset now) : IClock

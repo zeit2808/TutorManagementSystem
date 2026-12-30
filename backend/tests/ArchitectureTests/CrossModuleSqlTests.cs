@@ -40,6 +40,8 @@ public sealed partial class CrossModuleSqlTests
             ["organization.rooms"],
         ["Modules/Academics/TutorManagement.Modules.Academics.Infrastructure/Persistence/Repositories/TeachingStore.cs"] =
             ["organization.rooms"],
+        ["Modules/Finance/TutorManagement.Modules.Finance.Infrastructure/Persistence/Repositories/PaymentOpsStore.cs"] =
+            ["academics.students"],
         ["Modules/Finance/TutorManagement.Modules.Finance.Infrastructure/Persistence/Repositories/PayrollAcademicsReader.cs"] =
             ["academics.attendance_sheets", "academics.classes", "academics.teachers", "academics.teaching_sessions",
              "organization.centers"],
