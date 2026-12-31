@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +36,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found", "not_found"),
             ConflictException => (StatusCodes.Status409Conflict, "Resource conflict", "conflict"),
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation", "business_rule_violation"),
+            _ when IsDatabaseBusy(exception) => (StatusCodes.Status503ServiceUnavailable, "The system is busy. Please try again.", "database_busy"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred", "internal_error")
         };
 
@@ -51,9 +53,10 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             ? applicationException.Errors
                 .Select(error => new ApiError(error.Code, error.Message, error.Field))
                 .ToArray()
-            : [new ApiError(code, statusCode == StatusCodes.Status500InternalServerError ? title : exception.Message)];
+            : [new ApiError(code, statusCode >= StatusCodes.Status500InternalServerError ? title : exception.Message)];
 
         httpContext.Response.StatusCode = statusCode;
+        if (statusCode == StatusCodes.Status503ServiceUnavailable) httpContext.Response.Headers.RetryAfter = "5";
 
         var response = ApiResponse<object>.Failure(errors, httpContext.TraceIdentifier, title);
         await httpContext.Response.WriteAsJsonAsync(
@@ -61,6 +64,18 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             cancellationToken: cancellationToken);
 
         return true;
+    }
+
+    /// <summary>
+    /// PostgreSQL gave up on the statement and rolled its transaction back: lock timeout, statement timeout, deadlock,
+    /// serialization failure, or no connection left. A lost connection is not here: a commit may have gone through.
+    /// </summary>
+    private static bool IsDatabaseBusy(Exception? exception)
+    {
+        for (; exception is not null; exception = exception.InnerException)
+            if (exception is DbException { SqlState: "55P03" or "57014" or "40P01" or "40001" or "53300" })
+                return true;
+        return false;
     }
 
     /// <summary>

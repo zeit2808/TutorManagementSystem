@@ -571,6 +571,12 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("amount");
 
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("body_hash");
+
                     b.Property<Guid>("ConfigId")
                         .HasColumnType("uuid")
                         .HasColumnName("config_id");
@@ -597,15 +603,32 @@ namespace TutorManagement.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("reference_code");
 
+                    b.Property<string>("Signature")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("signature");
+
+                    b.Property<long?>("SignedAtSeconds")
+                        .HasColumnType("bigint")
+                        .HasColumnName("signed_at_seconds");
+
+                    b.Property<string>("TransferType")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("transfer_type");
+
                     b.Property<long>("WebhookId")
                         .HasColumnType("bigint")
                         .HasColumnName("webhook_id");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ConfigId", "WebhookId")
+                    b.HasIndex("LastSeenAtUtc")
+                        .HasDatabaseName("ix_payment_webhook_deliveries_last_seen");
+
+                    b.HasIndex("ConfigId", "WebhookId", "BodyHash")
                         .IsUnique()
-                        .HasDatabaseName("ux_payment_webhook_deliveries_webhook");
+                        .HasDatabaseName("ux_payment_webhook_deliveries_body");
 
                     b.ToTable("payment_webhook_deliveries", "finance");
                 });

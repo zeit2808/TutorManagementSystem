@@ -38,11 +38,18 @@ var connectionString = DatabaseConnectionPool.Tune(
         ?? throw new InvalidOperationException("Connection string 'MainDatabase' is not configured."),
     dbMinPoolSize,
     dbIdleLifetimeSeconds);
+connectionString = DatabaseConnectionPool.WithTimeouts(connectionString,
+    builder.Configuration.GetValue("DatabaseTimeouts:LockSeconds", 10),
+    builder.Configuration.GetValue("DatabaseTimeouts:StatementSeconds", 25),
+    builder.Configuration.GetValue("DatabaseTimeouts:IdleInTransactionSeconds", 60));
 
 var trustedProxies = builder.Configuration.GetSection("RateLimit:TrustedProxies").Get<string[]>() ?? [];
 var loginPermitLimit = builder.Configuration.GetValue("RateLimit:LoginPermitLimit", 30);
 var loginWindowSeconds = builder.Configuration.GetValue("RateLimit:LoginWindowSeconds", 60);
 var centerApplicationPermitLimit = builder.Configuration.GetValue("RateLimit:CenterApplicationPermitLimit", 5);
+var webhookPermitLimitPerIp = builder.Configuration.GetValue("RateLimit:WebhookPermitLimitPerIp", 600);
+if (webhookPermitLimitPerIp is < 1 or > 100_000)
+    throw new InvalidOperationException("RateLimit:WebhookPermitLimitPerIp is outside the supported range.");
 if (loginPermitLimit is < 1 or > 1000 || loginWindowSeconds is < 1 or > 3600)
     throw new InvalidOperationException("Login rate limit configuration is outside the supported range.");
 if (trustedProxies.Length > 0)
@@ -145,10 +152,23 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
-    // SePay retries at most a handful of times per transaction; partitioned by endpoint so one center cannot
-    // crowd out another, and by IP for unknown keys.
+    // Runs besides the endpoint limit below: one address trying many endpoint keys. High, because SePay sends for every
+    // center from a few addresses. SePay's addresses are not allowlisted: if they changed, every doorbell would be lost.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        context.Request.Path.StartsWithSegments("/api/v1/payments/webhooks", StringComparison.OrdinalIgnoreCase)
+            ? RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = webhookPermitLimitPerIp,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                })
+            : RateLimitPartition.GetNoLimiter(string.Empty));
+    // SePay retries at most a handful of times per transaction. Per endpoint and address: a stranger who knows a
+    // center's webhook address uses up only their own limit, never SePay's.
     options.AddPolicy("payment-webhook", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Request.RouteValues["endpointKey"] as string ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        $"{context.Request.RouteValues["endpointKey"]}|{context.Connection.RemoteIpAddress}",
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 120,

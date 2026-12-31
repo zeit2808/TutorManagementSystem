@@ -65,10 +65,15 @@ Phần còn lại là lỗi con người: chọn "Tiền mặt" cho một khoả
 
 ### Đợt 3: Webhook và database chịu lỗi tốt hơn (V6–V8)
 
-- Đếm số lần chuông reo mà SePay không có gì mới. Vượt ngưỡng trong 1 giờ thì báo Chủ và gợi ý đổi khoá (T-4).
-- Lưu riêng từng webhook không đọc được mã, có giới hạn số lượng và thời gian giữ.
-- Giới hạn thêm theo IP. **Không chặn theo danh sách IP của SePay** ở đợt này: SePay đổi IP thì chuông mất, tiền ghi chậm.
-- Đặt thời gian chờ khoá và câu lệnh. Quá giờ thì trả lỗi "đang bận, thử lại", không ghi dở. Đo trên bản sao database trước khi chọn số.
+**Đã làm** (kèm phần bổ sung cho sổ webhook). Có migration `WebhookLedger`: phải chạy DbMigrator trước khi mở API và Worker mới.
+
+- Đếm số lần chuông reo mà SePay không có gì mới. Vượt ngưỡng trong 1 giờ thì báo Chủ và gợi ý đổi khoá (T-4). Ngưỡng: **10 lần trong 1 giờ**, xét sau khi chuông reo 10 phút và đã có một lần lấy giao dịch thành công. Một webhook lặp quá 10 lần cũng bị đếm. Tự đóng sau 24 giờ yên. Webhook ghi là tiền ra không được đếm, vì hệ thống không lưu tiền ra để so.
+- Lưu riêng từng webhook không đọc được mã, có giới hạn số lượng và thời gian giữ: 50 nội dung mỗi ngày cho mỗi kết nối, giữ 90 ngày. Webhook đọc được mã vẫn giữ mãi.
+- Sổ webhook giữ thêm: chữ ký và thời điểm ký (để kiểm chứng lại), chiều tiền, mã băm nội dung. Cùng mã mà khác nội dung thì lưu thành dòng riêng, tối đa 5 mỗi ngày cho một mã. Vượt giới hạn thì chỉ tăng số lần nhận.
+- Database từ chối sửa hoặc xoá dòng trong sổ webhook, chỉ cho tăng số lần nhận.
+- Đối soát không còn chuyển nội dung webhook sang JSON trong database, nên một nội dung hỏng không làm lỗi cả lượt đối soát.
+- Giới hạn thêm theo IP: 600 webhook mỗi phút cho một địa chỉ (`RateLimit:WebhookPermitLimitPerIp`), và 120 mỗi phút cho một địa chỉ trên một kết nối. **Không chặn theo danh sách IP của SePay** ở đợt này: SePay đổi IP thì chuông mất, tiền ghi chậm.
+- Đặt thời gian chờ khoá và câu lệnh. Quá giờ thì trả lỗi "đang bận, thử lại", không ghi dở. Đo trên bản sao database trước khi chọn số. Đã chọn: API chờ khoá 10 giây, câu lệnh 25 giây, giao dịch bỏ không 60 giây; Worker 25, 28 và 300 giây (`DatabaseTimeouts`). Khi chạy toàn bộ test tích hợp trên bản sao, lần chờ lâu nhất là 0,7 giây.
 
 ### Đợt 4: Chốt quỹ tiền mặt (V9)
 

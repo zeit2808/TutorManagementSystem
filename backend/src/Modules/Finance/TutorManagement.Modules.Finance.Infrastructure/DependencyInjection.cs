@@ -71,6 +71,8 @@ public static class DependencyInjection
         services.AddScoped<PaymentReconciler>();
         services.AddScoped<PaymentMonitor>();
         services.AddScoped<BalanceAudit>();
+        services.AddScoped<IPaymentWebhookStore, PaymentWebhookStore>();
+        services.AddScoped<UnreadableWebhookRetention>();
         return services;
     }
 

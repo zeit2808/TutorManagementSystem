@@ -60,6 +60,8 @@ public sealed class RealPostgresSepayWebhookTests
             builder.UseSetting("Jwt:RefreshTokenDays", "1");
             builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:5173");
             builder.UseSetting("Payments:EncryptionKeys:w1", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            builder.UseSetting("DatabaseTimeouts:LockSeconds", "1");
+            builder.UseSetting("RateLimit:WebhookPermitLimitPerIp", "60");
             builder.UseSetting("Payments:ActiveKeyId", "w1");
             builder.UseSetting("Payments:FingerprintKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         });
@@ -146,6 +148,10 @@ public sealed class RealPostgresSepayWebhookTests
             Assert.Equal($"SB{marker[..10]}", delivery.ReferenceCode);
             Assert.Equal(100_000, delivery.Amount);
             Assert.Equal(Encoding.UTF8.GetString(body), delivery.RawBody);
+            Assert.Equal("in", delivery.TransferType);
+            // Enough is kept to verify the first delivery again.
+            Assert.Equal(ts, delivery.SignedAtSeconds!.Value.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(Sign(secret, ts, Encoding.UTF8.GetBytes(delivery.RawBody)), "sha256=" + delivery.Signature);
 
             var shadowRow = await db.PaymentProviderConfigs.AsNoTracking().SingleAsync(x => x.Id == shadow.Id);
             Assert.NotNull(shadowRow.PullRequestedAtUtc);
@@ -157,6 +163,80 @@ public sealed class RealPostgresSepayWebhookTests
             Assert.Null(offRow.PullRequestedAtUtc);
             Assert.Single(await db.PaymentWebhookDeliveries.AsNoTracking().Where(x => x.ConfigId == off.Id).ToListAsync());
         }
+
+        // ---- the same id with another body, and bodies nobody can read, each keep their own row up to a limit ----
+        async Task Ring(byte[] raw)
+        {
+            var at = Now();
+            using var response = await PostAsync(client, off.EndpointKey, raw, Sign(secret, at, raw), at);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        for (var i = 1; i <= 7; i++) await Ring(Encoding.UTF8.GetBytes($$"""{"id":{{webhookId}},"transferAmount":{{i}}}"""));
+        byte[][] unreadable =
+        [
+            "not json"u8.ToArray(), "[1]"u8.ToArray(), "a\0b"u8.ToArray(), [0xff, 0xfe],
+            """{"id":"x","content":"\u0000"}"""u8.ToArray(), """{"id":5,"referenceCode":"\ud800"}"""u8.ToArray()
+        ];
+        foreach (var raw in unreadable) await Ring(raw);
+        await Ring(unreadable[0]);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FinanceDbContext>();
+            var rows = await db.PaymentWebhookDeliveries.AsNoTracking().Where(x => x.ConfigId == off.Id).ToListAsync();
+            var sameId = rows.Where(x => x.WebhookId == webhookId).ToArray();
+            Assert.Equal(5, sameId.Length); // the first body and four others; three more only counted
+            Assert.Equal(8, sameId.Sum(x => x.DeliveryCount));
+            var nameless = rows.Where(x => x.WebhookId == PaymentWebhookDelivery.UnreadableId).ToArray();
+            Assert.Equal(unreadable.Length, nameless.Length);
+            Assert.Equal(2, nameless.Single(x => x.RawBody == "not json").DeliveryCount);
+            Assert.Contains(nameless, x => x.RawBody == "a\uFFFDb" && x.BodyHash == PaymentWebhookDelivery.HashBody(unreadable[2]));
+
+            // Neither trips the reconciliation (it used to cast bodies to jsonb), and only unreadable rows expire.
+            await scope.ServiceProvider.GetRequiredService<IPaymentOpsStore>()
+                .CheckLedgerAsync(off.CenterId, DateTimeOffset.UtcNow.AddHours(2), default);
+            var expired = DateTimeOffset.UtcNow.AddDays(-91);
+            db.PaymentWebhookDeliveries.AddRange(
+                PaymentWebhookDelivery.Create(off.Id, PaymentWebhookDelivery.UnreadableId, null, null, "old", expired),
+                PaymentWebhookDelivery.Create(off.Id, webhookId + 9L, null, null, "old", expired));
+            await db.SaveChangesAsync();
+            Assert.True(await scope.ServiceProvider.GetRequiredService<IPaymentWebhookStore>()
+                .DeleteUnreadableAsync(DateTimeOffset.UtcNow.AddDays(-90), 500, default) >= 1);
+            Assert.Equal(webhookId + 9L, (await db.PaymentWebhookDeliveries.AsNoTracking()
+                .SingleAsync(x => x.ConfigId == off.Id && x.RawBody == "old")).WebhookId);
+            Assert.Equal(unreadable.Length, await db.PaymentWebhookDeliveries.CountAsync(x =>
+                x.ConfigId == off.Id && x.WebhookId == PaymentWebhookDelivery.UnreadableId));
+        }
+
+        // ---- somebody holds the row: the caller gets "busy" quickly, nothing is half written, and a retry works ----
+        var late = Encoding.UTF8.GetBytes($$"""{"id":{{webhookId + 50}},"transferAmount":1}""");
+        await using (var holder = new NpgsqlConnection(connectionString))
+        {
+            await holder.OpenAsync();
+            await using var transaction = await holder.BeginTransactionAsync();
+            await using var hold = new NpgsqlCommand("SELECT 1 FROM finance.payment_provider_configs WHERE id = @id FOR UPDATE", holder, transaction);
+            hold.Parameters.AddWithValue("id", shadow.Id);
+            await hold.ExecuteNonQueryAsync();
+            var at = Now();
+            using var busy = await PostAsync(client, shadow.EndpointKey, late, Sign(secret, at, late), at, "application/json");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
+            Assert.Contains("database_busy", await busy.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.NotNull(busy.Headers.RetryAfter);
+        }
+        await using (var scope = factory.Services.CreateAsyncScope())
+            Assert.False(await scope.ServiceProvider.GetRequiredService<FinanceDbContext>().PaymentWebhookDeliveries
+                .AnyAsync(x => x.ConfigId == shadow.Id && x.WebhookId == webhookId + 50));
+        var retried = Now();
+        using (var ok = await PostAsync(client, shadow.EndpointKey, late, Sign(secret, retried, late), retried))
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        // ---- one address has a limit of its own over all endpoints, known or not ----
+        var limited = false;
+        for (var i = 0; i < 60 && !limited; i++)
+        {
+            using var probe = await PostAsync(client, PaymentProviderConfig.NewEndpointKey(), late, null, null);
+            limited = probe.StatusCode == HttpStatusCode.TooManyRequests;
+        }
+        Assert.True(limited);
     }
 
     private const int SepayWebhookControllerLimit =

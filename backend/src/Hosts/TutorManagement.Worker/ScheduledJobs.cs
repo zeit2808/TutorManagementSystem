@@ -90,6 +90,17 @@ public sealed partial class BalanceAuditJob(BalanceAudit audit, ILogger<BalanceA
     private static partial void LogMismatch(ILogger logger, int count);
 }
 
+/// <summary>Deletes webhooks without an id 90 days after they arrived; readable ones are kept forever.</summary>
+public sealed class UnreadableWebhookRetentionJob(UnreadableWebhookRetention retention) : IScheduledJob
+{
+    public const string Name = "finance.unreadable-webhook-retention";
+
+    public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken) =>
+        await retention.DeleteExpiredBatchAsync(cancellationToken) >= UnreadableWebhookRetention.BatchSize
+            ? TimeSpan.FromMinutes(1)
+            : null;
+}
+
 /// <summary>Deletes security audit events past their retention, one bounded batch per run.</summary>
 public sealed class SecurityAuditRetentionJob(SecurityAuditRetentionProcessor retention) : IScheduledJob
 {
