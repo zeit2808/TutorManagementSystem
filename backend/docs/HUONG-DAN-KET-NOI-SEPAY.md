@@ -16,6 +16,7 @@ Dành cho **chủ trung tâm**. Sau khi kết nối, phụ huynh chuyển khoả
    - Sự kiện: tiền vào.
    - Kiểu xác thực: **HMAC-SHA256**. Tự đặt một **Secret Key** dài (ít nhất 16 ký tự, nên 32+) và chép lại.
    - URL: để trống, chép ở bước 2.
+   - Bật **Tự động gửi lại khi server trả lỗi** (giao diện cũ: gửi lại khi "HTTP Status Code không nằm trong phạm vi từ 200 đến 299"). Không bật thì tiền vẫn không mất, nhưng khi máy chủ đang bận, biên lai có thể chậm khoảng 5 phút.
 
 Không gửi token hay Secret Key qua tin nhắn, email hay ảnh chụp màn hình.
 
