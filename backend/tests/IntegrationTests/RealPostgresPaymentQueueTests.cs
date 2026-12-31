@@ -210,6 +210,17 @@ public sealed class RealPostgresPaymentQueueTests
             Assert.Equal(QueueErrors.InvalidReason, (await Queue(db).IgnoreAsync(center.Id, refund.Id, "x", 0, owner, default)).Error);
             var ignored = (await Queue(db).IgnoreAsync(center.Id, refund.Id, "Hoàn tiền cho phụ huynh", byId[refund.Id].Version, owner, default)).Value;
             Assert.Equal(("Ignored", "NotTuition"), (ignored.Status, ignored.IgnoreReason));
+
+            // ---- it was a mistake: back to the queue with a reason, once, and nothing is booked by itself ----
+            Assert.Equal(QueueErrors.InvalidReason, (await Queue(db).ReopenAsync(center.Id, refund.Id, " ", ignored.Version, owner, default)).Error);
+            Assert.Equal(QueueErrors.Version, (await Queue(db).ReopenAsync(center.Id, refund.Id, "Bấm nhầm", ignored.Version - 1, owner, default)).Error);
+            Assert.Equal(QueueErrors.NotFound, (await Queue(db).ReopenAsync(Guid.NewGuid(), refund.Id, "Bấm nhầm", ignored.Version, owner, default)).Error);
+            var reopened = (await Queue(db).ReopenAsync(center.Id, refund.Id, "Bấm nhầm", ignored.Version, owner, default)).Value;
+            Assert.Equal(("NeedsReview", "Reopened", null), (reopened.Status, reopened.ReviewReason, reopened.IgnoreReason));
+            Assert.Equal(QueueErrors.NotInQueue, (await Queue(db).ReopenAsync(center.Id, refund.Id, "Bấm nhầm", reopened.Version, owner, default)).Error);
+            Assert.False(await db.Receipts.AsNoTracking().AnyAsync(x => x.BankTransactionId == refund.Id));
+            Assert.Equal(1, await db.PaymentAuditEvents.AsNoTracking().CountAsync(x => x.CenterId == center.Id && x.Action == "transfer_reopened"));
+            Assert.True((await Queue(db).IgnoreAsync(center.Id, refund.Id, "Đúng là hoàn tiền", reopened.Version, owner, default)).IsSuccess);
         }
 
         // ---- a voided receipt sends the money back; it can then go to the right student ----
@@ -235,6 +246,7 @@ public sealed class RealPostgresPaymentQueueTests
             var decided = (await Queue(db).ResolveHeldAsync(center.Id, held.Id, true, "Sao kê chỉ có một khoản", byId[held.Id].Version,
                 owner, default)).Value;
             Assert.Equal(("Ignored", "Duplicate"), (decided.Status, decided.IgnoreReason));
+            Assert.Equal(QueueErrors.NotInQueue, (await Queue(db).ReopenAsync(center.Id, held.Id, "Mở lại", decided.Version, owner, default)).Error);
         }
 
         // ---- five failures make it Failed; the owner retries it ----

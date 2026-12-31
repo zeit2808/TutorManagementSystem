@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using TutorManagement.Modules.Finance.Application.Tuition;
 using TutorManagement.Modules.Finance.Domain.Tuition;
@@ -80,13 +81,16 @@ public sealed class StudentBalanceStore(FinanceDbContext db) : IStudentBalanceSt
         return (await query.OrderByDescending(x => x.Number).Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(token), total);
     }
 
-    public async Task<IReadOnlyList<Guid>> ListCentersWithWaitingRefundsAsync(DateTimeOffset before, CancellationToken token) =>
-        await db.RefundRequests.AsNoTracking()
-            .Where(x => x.Status == RefundStatus.Requested && x.RemindedAtUtc == null && x.CreatedAtUtc < before)
+    public async Task<IReadOnlyList<Guid>> ListCentersWithWaitingRefundsAsync(RefundsDue due, CancellationToken token) =>
+        await db.RefundRequests.AsNoTracking().Where(IsDue(due))
             .Select(x => x.CenterId).Distinct().ToArrayAsync(token);
 
-    public async Task<IReadOnlyList<RefundRequest>> ListWaitingRefundsAsync(Guid centerId, DateTimeOffset before, CancellationToken token) =>
-        await db.RefundRequests
-            .Where(x => x.CenterId == centerId && x.Status == RefundStatus.Requested && x.RemindedAtUtc == null && x.CreatedAtUtc < before)
-            .OrderBy(x => x.Number).ToArrayAsync(token);
+    public async Task<IReadOnlyList<RefundRequest>> ListWaitingRefundsAsync(Guid centerId, RefundsDue due, CancellationToken token) =>
+        await db.RefundRequests.Where(x => x.CenterId == centerId).Where(IsDue(due)).OrderBy(x => x.Number).ToArrayAsync(token);
+
+    // A reminder from before the approval was about approving, so it does not count for paying.
+    private static Expression<Func<RefundRequest, bool>> IsDue(RefundsDue due) => x =>
+        (x.Status == RefundStatus.Requested && x.RemindedAtUtc == null && x.CreatedAtUtc < due.AskedBefore) ||
+        (x.Status == RefundStatus.Approved && x.ApprovedAtUtc < due.ApprovedBefore &&
+         (x.RemindedAtUtc == null || x.RemindedAtUtc < x.ApprovedAtUtc || x.RemindedAtUtc < due.RemindedBefore));
 }

@@ -64,8 +64,8 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 | `PUT centers/{c}/tuition/charges/{id}/adjustment` | Chủ, quản lý | H18 `{amount, sessions, reason}`; amount 0 = bỏ giảm |
 | `PUT centers/{c}/tuition/charges/{id}/leaving-credit` | Chủ, quản lý | H20 `{amount, reason}`; amount 0 = bỏ. Lỗi 422: `tuition_not_left`, `tuition_leaving_credit_spent` |
 | `GET centers/{c}/students/{id}/tuition` | 3 vai trò | Các kỳ, biên lai, miễn giảm, số dư, VietQR |
-| `POST centers/{c}/students/{id}/receipts` | 3 vai trò | `{amount, method, receivedOn?, payerName?, note?, chargeIds?, requestId?}` |
-| `GET centers/{c}/receipts` · `GET …/{id}` · `POST …/{id}/void` | Xem: 3 vai trò · Huỷ: chủ, quản lý | Huỷ cần `{reason}` |
+| `POST centers/{c}/students/{id}/receipts` | 3 vai trò | `{amount, method, receivedOn?, payerName?, note?, chargeIds?, requestId}`; `requestId` bắt buộc, gửi lại cùng mã thì vẫn là một biên lai |
+| `GET centers/{c}/receipts` · `GET …/{id}` · `POST …/{id}/void` | Xem: 3 vai trò · Huỷ: chủ, quản lý | Huỷ cần `{reason, currentPassword}`; mọi Chủ được email |
 | `POST centers/{c}/students/{id}/discounts` · `POST centers/{c}/discounts/{id}/revoke` | Chủ, quản lý | `{classId, kind, value, fromDate, toDate?, reason}` |
 | `GET/PUT centers/{c}/tuition/settings` | Xem: 3 vai trò · Sửa: chủ, quản lý | Ngân hàng, hạn đóng, email nhắc, `defaultTermMonths`, `expectedVersion` |
 | `GET me/tuition` | Học sinh | Mọi trung tâm, chỉ xem |
@@ -73,7 +73,7 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 | `POST centers/{c}/students/{id}/top-ups` | 3 vai trò | `{amount}` 10.000–20.000.000đ, bội của 1.000đ. Trả mã QR như `payment-intents`, `purpose=TopUp` |
 | `POST centers/{c}/students/{id}/refunds` | 3 vai trò | `{amount, method, reason, requestId, bankBin?, accountNumber?, accountName?}`; giữ tiền ngay. Lỗi 422 `refund_exceeds_balance` |
 | `GET centers/{c}/refunds?status=All\|Requested\|Approved\|Done&studentId&page` | 3 vai trò | Chỉ 4 số cuối tài khoản |
-| `POST centers/{c}/refunds/{id}/approve` · `…/reject` · `…/paid` · `GET …/transfer` | Chủ | `paid` cần `{paidOn, currentPassword, note?}`; `transfer` trả tài khoản đầy đủ và mã QR chuyển đi |
+| `POST centers/{c}/refunds/{id}/approve` · `…/reject` · `…/paid` · `GET …/transfer` | Chủ | `approve` cần `{currentPassword}`; `paid` cần `{paidOn, currentPassword, note?}`; `transfer` trả tài khoản đầy đủ và mã QR chuyển đi |
 | `POST centers/{c}/refunds/{id}/withdraw` | 3 vai trò; đã duyệt thì chỉ Chủ | `{reason, confirmNotTransferred}` |
 | `GET me/tuition/students/{id}/balance` · `POST …/top-ups` · `GET/POST …/refunds` · `POST …/refunds/{rid}/withdraw` | Học sinh | Như trên, chỉ hồ sơ của mình, không có tên nhân viên và ghi chú nội bộ |
 | `POST centers/{c}/students/{id}/payment-intents` | 3 vai trò | `{chargeIds?}`, bỏ trống = mọi khoản còn nợ. Trả `{code, amount, transferContent, qrPayload, bank, chargeIds, expiresAtUtc}`; `qrPayload` là chuỗi EMVCo để client vẽ mã |

@@ -9,6 +9,8 @@ public static class TuitionErrors
         "monthlyFee must be 0–100,000,000 VND and a multiple of 1,000.", "monthlyFee");
     public static readonly Error InvalidPayment = new("validation_error",
         "amount must be positive, method Cash or BankTransfer, payerName ≤ 150 and note ≤ 300 characters.", "amount");
+    public static readonly Error RequestIdRequired = new("validation_error",
+        "requestId is required, so that a retried submit is not booked twice.", "requestId");
     public static readonly Error InvalidReceivedOn = new("validation_error",
         "receivedOn cannot be in the future or more than a year back.", "receivedOn");
     public static readonly Error InvalidDiscount = new("validation_error",

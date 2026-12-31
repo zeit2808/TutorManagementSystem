@@ -172,6 +172,8 @@ public sealed class StudentTuitionDto
     /// <summary>VietQR transfer content for this student ("HS000123 HOC PHI").</summary>
     public string TransferContent { get; set; } = string.Empty;
     public BankAccountDto? Bank { get; set; }
+    /// <summary>Center views only: transfers book themselves, so staff cannot record one by hand.</summary>
+    public bool TransfersAreAutomatic { get; set; }
     public List<StudentClassCycleDto> Classes { get; set; } = [];
     public List<ChargeDto> Charges { get; set; } = [];
     public List<ReceiptDto> Receipts { get; set; } = [];

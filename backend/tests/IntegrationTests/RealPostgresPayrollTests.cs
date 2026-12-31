@@ -167,11 +167,11 @@ public sealed class RealPostgresPayrollTests
             {
                 // G1: An 800k on 10/02 (cycle 1); An 1.6M on 05/03 (cycles 2, 3); Bình 900k on 06/03 (T9B + 300k ahead).
                 Assert.True((await Tuition(db).RecordPaymentAsync(family.Id, an.Id, 800_000, "Cash", new DateOnly(2026, 2, 10),
-                    null, null, null, null, dad.Id, default)).IsSuccess);
+                    null, null, null, Guid.NewGuid(), dad.Id, default)).IsSuccess);
                 Assert.True((await Tuition(db).RecordPaymentAsync(family.Id, an.Id, 1_600_000, "Cash", new DateOnly(2026, 3, 5),
-                    null, null, null, null, dad.Id, default)).IsSuccess);
+                    null, null, null, Guid.NewGuid(), dad.Id, default)).IsSuccess);
                 Assert.True((await Tuition(db).RecordPaymentAsync(family.Id, binh.Id, 900_000, "BankTransfer",
-                    new DateOnly(2026, 3, 6), null, null, null, null, dad.Id, default)).IsSuccess);
+                    new DateOnly(2026, 3, 6), null, null, null, Guid.NewGuid(), dad.Id, default)).IsSuccess);
             }
 
             // ---- M1: months in scope, February's share ----

@@ -5794,6 +5794,9 @@
           "transferContent": {
             "nullable": true,
             "type": "string"
+          },
+          "transfersAreAutomatic": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -5992,6 +5995,20 @@
         "type": "object"
       },
       "TutorManagement_Modules_Finance_Contracts_Payments_IgnoreBankTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TutorManagement_Modules_Finance_Contracts_Payments_ReopenBankTransferRequest": {
         "additionalProperties": false,
         "properties": {
           "expectedVersion": {
@@ -6258,6 +6275,16 @@
         },
         "type": "object"
       },
+      "TutorManagement_Modules_Finance_Contracts_Tuition_ApproveRefundRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TutorManagement_Modules_Finance_Contracts_Tuition_ConfirmRefundPaidRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6382,7 +6409,6 @@
           },
           "requestId": {
             "format": "uuid",
-            "nullable": true,
             "type": "string"
           }
         },
@@ -6457,6 +6483,10 @@
       "TutorManagement_Modules_Finance_Contracts_Tuition_VoidReceiptRequest": {
         "additionalProperties": false,
         "properties": {
+          "currentPassword": {
+            "nullable": true,
+            "type": "string"
+          },
           "reason": {
             "nullable": true,
             "type": "string"
@@ -12174,6 +12204,104 @@
         ]
       }
     },
+    "/api/v1/centers/{centerId}/bank-transactions/{transferId}/reopen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transferId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TutorManagement_Modules_Finance_Contracts_Payments_ReopenBankTransferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_TutorManagement_Modules_Finance_Application_Payments_BankTransferDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TutorManagement_WebApi_Responses_ApiResponse_System_Object"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "tags": [
+          "16 \u00B7 Tuition"
+        ]
+      }
+    },
     "/api/v1/centers/{centerId}/bank-transactions/{transferId}/resolve-held": {
       "post": {
         "parameters": [
@@ -17405,6 +17533,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TutorManagement_Modules_Finance_Contracts_Tuition_ApproveRefundRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

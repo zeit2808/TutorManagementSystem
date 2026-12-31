@@ -57,6 +57,15 @@ public sealed class BankTransfersController(PaymentQueueWorkflow workflow) : Tui
         return Mapped(await workflow.IgnoreAsync(centerId, transferId, request.Reason, request.ExpectedVersion, actor, token));
     }
 
+    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("{transferId:guid}/reopen"), Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<BankTransferDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Reopen(Guid centerId, Guid transferId, [FromBody] ReopenBankTransferRequest request,
+        CancellationToken token)
+    {
+        if (!TryGetActor(out var actor)) return InvalidIdentity();
+        return Mapped(await workflow.ReopenAsync(centerId, transferId, request.Reason, request.ExpectedVersion, actor, token));
+    }
+
     [Authorize(Policy = CenterAccessPolicyNames.Owner), HttpPost("{transferId:guid}/resolve-held"), Consumes("application/json")]
     [ProducesResponseType<ApiResponse<BankTransferDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResolveHeld(Guid centerId, Guid transferId, [FromBody] ResolveHeldTransferRequest request,

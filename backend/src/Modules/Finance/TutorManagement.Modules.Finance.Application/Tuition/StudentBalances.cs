@@ -3,6 +3,12 @@ using TutorManagement.SharedKernel.Primitives;
 
 namespace TutorManagement.Modules.Finance.Application.Tuition;
 
+/// <summary>
+/// Owners are due a reminder about requests made before <c>AskedBefore</c> (once), and about refunds approved before
+/// <c>ApprovedBefore</c> and still unpaid (again when the last reminder is older than <c>RemindedBefore</c>).
+/// </summary>
+public sealed record RefundsDue(DateTimeOffset AskedBefore, DateTimeOffset ApprovedBefore, DateTimeOffset RemindedBefore);
+
 /// <summary>A line of the balance history with the receipt, bank transfer and cycle it belongs to.</summary>
 public sealed record BalanceLine(BalanceEntry Entry, int? ReceiptNumber, PaymentMethod? Method, ReceiptSource? Source,
     DateOnly? ReceivedOn, string? BankReference, Guid? ClassId, int? CycleIndex, DateOnly? PeriodStart, DateOnly? PeriodEnd,
@@ -26,9 +32,9 @@ public interface IStudentBalanceStore
     Task<(IReadOnlyList<RefundRequest> Items, int Total)> ListRefundsAsync(Guid centerId, IReadOnlyCollection<RefundStatus>? statuses,
         IReadOnlyCollection<Guid>? studentIds, int page, int pageSize, CancellationToken token);
     /// <summary>Centers with requests older than <paramref name="before"/> that nobody was reminded of.</summary>
-    Task<IReadOnlyList<Guid>> ListCentersWithWaitingRefundsAsync(DateTimeOffset before, CancellationToken token);
+    Task<IReadOnlyList<Guid>> ListCentersWithWaitingRefundsAsync(RefundsDue due, CancellationToken token);
     /// <summary>Tracked.</summary>
-    Task<IReadOnlyList<RefundRequest>> ListWaitingRefundsAsync(Guid centerId, DateTimeOffset before, CancellationToken token);
+    Task<IReadOnlyList<RefundRequest>> ListWaitingRefundsAsync(Guid centerId, RefundsDue due, CancellationToken token);
 }
 
 public sealed class BalanceHistoryDto

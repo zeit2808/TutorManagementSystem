@@ -44,6 +44,9 @@ public abstract class TuitionControllerBase : ControllerBase
         return UnprocessableEntity(response);
     }
 
+    protected RequestOrigin Origin() => new(HttpContext.Connection.RemoteIpAddress?.ToString(),
+        Request.Headers.UserAgent.ToString(), HttpContext.TraceIdentifier);
+
     protected bool IsOwner() => HttpContext.Items[CenterAccessPolicyNames.RoleItemKey] as string == "CenterOwner";
 
     protected static RefundInput Input(CreateRefundRequest x) =>
@@ -192,14 +195,15 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
     public async Task<IActionResult> Receipt(Guid centerId, Guid receiptId, CancellationToken token) =>
         IsTeacher() ? Forbidden() : Done(await workflow.GetReceiptAsync(centerId, receiptId, token));
 
-    /// <summary>H12: the receipt stays with the reason; its money stops counting.</summary>
-    [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("receipts/{receiptId:guid}/void"), Consumes("application/json")]
+    /// <summary>H12: the receipt stays with the reason; its money stops counting. Needs <c>currentPassword</c>; every owner is emailed.</summary>
+    [Authorize(Policy = CenterAccessPolicyNames.Management), EnableRateLimiting("money-decision"),
+     HttpPost("receipts/{receiptId:guid}/void"), Consumes("application/json")]
     [ProducesResponseType<ApiResponse<ReceiptDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Void(Guid centerId, Guid receiptId, [FromBody] VoidReceiptRequest request,
-        CancellationToken token)
+        [FromServices] ReceiptVoiding voiding, CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        return Done(await workflow.VoidReceiptAsync(centerId, receiptId, request.Reason, actor, token));
+        return Done(await voiding.VoidAsync(centerId, receiptId, request.Reason, request.CurrentPassword, actor, Origin(), token));
     }
 
     [Authorize(Policy = CenterAccessPolicyNames.Management), HttpPost("students/{studentId:guid}/discounts"),
@@ -236,11 +240,9 @@ public sealed class TuitionController(TuitionWorkflow workflow, PaymentIntentWor
         [FromServices] FinanceSettingsWorkflow settings, CancellationToken token)
     {
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        var origin = new RequestOrigin(HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers.UserAgent.ToString(), HttpContext.TraceIdentifier);
         return Done(await settings.UpdateAsync(centerId, actor, IsOwner(), request.BankBin, request.BankAccountNumber,
             request.BankAccountName, request.DueDays, request.EmailReminders, request.DefaultTermMonths,
-            request.ExpectedVersion, request.CurrentPassword, origin, token));
+            request.ExpectedVersion, request.CurrentPassword, Origin(), token));
     }
 }
 

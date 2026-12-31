@@ -81,10 +81,13 @@ public sealed class RealPostgresRefundTests
         Assert.Equal(TuitionErrors.ReceiptRefunded, (await center.Run(x => x.VoidReceiptAsync(center.Id, receipt, "Ghi nhầm", center.Actor, default))).Error);
 
         // ---- only the owner decides ----
-        Assert.Equal(RefundErrors.OwnerOnly, (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, center.Actor, false, default))).Error);
+        Assert.Equal(RefundErrors.OwnerOnly, (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, "x", center.Actor, false, Origin, default))).Error);
         Assert.Equal(RefundErrors.WrongState, (await Refunds(center, x => x.TransferAsync(center.Id, asked.Id, true, default))).Error);
-        Assert.Equal("Approved", (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, center.Actor, true, default))).Value.Status);
-        Assert.Equal(RefundErrors.WrongState, (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, center.Actor, true, default))).Error);
+        _password.Result = ReauthenticationResult.Invalid;
+        Assert.Equal(PaymentErrors.InvalidPassword, (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, "x", center.Actor, true, Origin, default))).Error);
+        _password.Result = ReauthenticationResult.Verified;
+        Assert.Equal("Approved", (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, "x", center.Actor, true, Origin, default))).Value.Status);
+        Assert.Equal(RefundErrors.WrongState, (await Refunds(center, x => x.ApproveAsync(center.Id, asked.Id, "x", center.Actor, true, Origin, default))).Error);
         Assert.Equal(RefundErrors.OwnerOnly, (await Refunds(center, x => x.TransferAsync(center.Id, asked.Id, false, default))).Error);
         var transfer = (await Refunds(center, x => x.TransferAsync(center.Id, asked.Id, true, default))).Value;
         Assert.Equal(("0123456789", "NGUYỄN THỊ HOA", 150_000L, "HT000001 HOAN HOC PHI"),
@@ -179,7 +182,7 @@ public sealed class RealPostgresRefundTests
         Assert.Equal((580_000, 0), await center.Money(an));                                       // 20.000 came along and paid
         Assert.Equal(80_000, (await center.Account(an)).Held);
         Assert.Equal(moving.Id, (await Refunds(center, x => x.ListAsync(center.Id, "Requested", an, 1, 10, default))).Items.Single().Id);
-        Assert.True((await Refunds(center, x => x.ApproveAsync(center.Id, moving.Id, center.Actor, true, default))).IsSuccess);
+        Assert.True((await Refunds(center, x => x.ApproveAsync(center.Id, moving.Id, "x", center.Actor, true, Origin, default))).IsSuccess);
         Assert.True((await Refunds(center, x => x.ConfirmPaidAsync(center.Id, moving.Id, new DateOnly(2026, 4, 3), "Đưa tận tay", "x", center.Actor, true, Origin, default))).IsSuccess);
         Assert.Equal((RefundPaid, -80_000L, 0L), (await center.Entries(an))[^1] is var last ? (last.Kind, last.HeldDelta, last.HeldAfter) : default);
         Assert.Equal(0, (await center.Account(an)).Held);
@@ -189,6 +192,80 @@ public sealed class RealPostgresRefundTests
             await using var db = Finance(center.ConnectionString);
             return await new RefundReminders(new TuitionStore(db, center.Clock, Services), new StudentBalanceStore(db), new FixedOwners(center.Actor),
                 center.Clock).RunAsync(default);
+        }
+    }
+
+    [LocalPostgresFact]
+    public async Task Owners_are_told_about_unpaid_refunds_until_they_are_done_and_about_every_voided_receipt()
+    {
+        await using var center = await Fixture.CreateAsync(2);
+        var (an, binh) = (center.Students[0], center.Students[1]);
+        var (owner, ownerEmail) = await center.Login(binh);                                       // any account with an email
+        await center.Pay(an, 1_000_000);
+        var refund = (await Refunds(center, x => x.CreateForCenterAsync(center.Id, an, Cash(150_000), center.Actor, default))).Value;
+        var start = center.Clock.Now;
+
+        // ---- asked for: once after three days ----
+        await RemindAt(3.1);
+        await RemindAt(5);
+        Assert.Equal((1, 0), await Told());
+
+        // ---- approved on day 5: silent for two days although a reminder went out before, then every three days ----
+        Assert.True((await Refunds(center, x => x.ApproveAsync(center.Id, refund.Id, "x", center.Actor, true, Origin, default))).IsSuccess);
+        await RemindAt(6.9);
+        Assert.Equal((1, 0), await Told());
+        await RemindAt(7.1);
+        await RemindAt(7.2);
+        await RemindAt(10);
+        Assert.Equal((1, 1), await Told());
+        await RemindAt(10.2);
+        Assert.Equal((1, 2), await Told());
+        Assert.Contains(await center.Emails(ownerEmail), x => x.Contains("HT-000001: 150.000đ", StringComparison.Ordinal));
+        Assert.Equal(150_000, (await center.Account(an)).Held);
+
+        // ---- paid: nothing more ----
+        Assert.True((await Refunds(center, x => x.ConfirmPaidAsync(center.Id, refund.Id, DateOnly.FromDateTime(center.Clock.Now.DateTime), null, "x",
+            center.Actor, true, Origin, default))).IsSuccess);
+        await RemindAt(20);
+        Assert.Equal((1, 2), await Told());
+
+        // ---- voiding: wrong password changes nothing and tells nobody; then the receipt goes and the owner knows ----
+        var receipt = await center.Pay(an, 70_000);
+        _password.Result = ReauthenticationResult.Invalid;
+        Assert.Equal(PaymentErrors.InvalidPassword, (await Void("Ghi nhầm số tiền")).Error);
+        _password.Result = ReauthenticationResult.NoLocalPassword;
+        Assert.Equal(PaymentErrors.PasswordRequired, (await Void("Ghi nhầm số tiền")).Error);
+        _password.Result = ReauthenticationResult.Verified;
+        Assert.Equal(TuitionErrors.InvalidReason, (await Void("x")).Error);
+        Assert.DoesNotContain(await center.Emails(ownerEmail), x => x.Contains("đã bị huỷ", StringComparison.Ordinal));
+        Assert.NotNull((await Void("Ghi nhầm số tiền")).Value.VoidedAtUtc);
+        Assert.Equal(TuitionErrors.AlreadyVoided, (await Void("Ghi nhầm số tiền")).Error);
+        var alert = Assert.Single(await center.Emails(ownerEmail), x => x.Contains("đã bị huỷ", StringComparison.Ordinal));
+        Assert.Contains("70.000đ", alert, StringComparison.Ordinal);
+        Assert.Contains("Lý do: Ghi nhầm số tiền", alert, StringComparison.Ordinal);
+        await center.AssertBalanced();
+
+        async Task<TutorManagement.SharedKernel.Primitives.Result<ReceiptDto>> Void(string reason)
+        {
+            await using var db = Finance(center.ConnectionString);
+            var store = new TuitionStore(db, center.Clock, Services);
+            return await new ReceiptVoiding(new TuitionWorkflow(store, new TuitionAcademicsReader(db), new NoNames(), center.Clock), store,
+                new FixedOwners(owner), _password).VoidAsync(center.Id, receipt, reason, "x", center.Actor, Origin, default);
+        }
+
+        async Task RemindAt(double days)
+        {
+            center.Clock.Now = start.AddDays(days);
+            await using var db = Finance(center.ConnectionString);
+            await new RefundReminders(new TuitionStore(db, center.Clock, Services), new StudentBalanceStore(db), new FixedOwners(owner),
+                center.Clock).RunAsync(default);
+        }
+
+        async Task<(int Asked, int Unpaid)> Told()
+        {
+            var emails = await center.Emails(ownerEmail);
+            return (emails.Count(x => x.Contains("đang chờ bạn duyệt", StringComparison.Ordinal)),
+                emails.Count(x => x.Contains("đã duyệt nhưng chưa trả", StringComparison.Ordinal)));
         }
     }
 
@@ -279,7 +356,7 @@ public sealed class RealPostgresRefundTests
         Assert.Equal((1_000_000, 200_000, 0, 800_000), await Pool());
         var refund = (await Refunds(center, x => x.CreateForCenterAsync(center.Id, an, Cash(150_000), center.Actor, default))).Value;
         Assert.Equal((1_000_000, 200_000, 0, 800_000), await Pool());
-        await Refunds(center, x => x.ApproveAsync(center.Id, refund.Id, center.Actor, true, default));
+        await Refunds(center, x => x.ApproveAsync(center.Id, refund.Id, "x", center.Actor, true, Origin, default));
         await Refunds(center, x => x.ConfirmPaidAsync(center.Id, refund.Id, new DateOnly(2026, 3, 2), null, "x", center.Actor, true, Origin, default));
         Assert.Equal((1_000_000, 50_000, 150_000, 800_000), await Pool());
 

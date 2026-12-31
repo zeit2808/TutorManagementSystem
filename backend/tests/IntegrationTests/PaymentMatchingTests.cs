@@ -221,9 +221,9 @@ public sealed class RealPostgresShadowBookingTests
         await using (var db = new FinanceDbContext(options))
         {
             var tuition = new TuitionWorkflow(new TuitionStore(db, clock, Services), new TuitionAcademicsReader(db), new NoNames(), clock);
-            Assert.True((await tuition.RecordPaymentAsync(center.Id, an.Id, 800_000, "BankTransfer", day, null, null, null, null,
+            Assert.True((await tuition.RecordPaymentAsync(center.Id, an.Id, 800_000, "BankTransfer", day, null, null, null, Guid.NewGuid(),
                 Guid.NewGuid(), default)).IsSuccess);
-            Assert.True((await tuition.RecordPaymentAsync(center.Id, binh.Id, 500_000, "BankTransfer", day, null, null, null, null,
+            Assert.True((await tuition.RecordPaymentAsync(center.Id, binh.Id, 500_000, "BankTransfer", day, null, null, null, Guid.NewGuid(),
                 Guid.NewGuid(), default)).IsSuccess);
         }
         ShadowReportDto report;

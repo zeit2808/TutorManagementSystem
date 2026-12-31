@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<PaymentIntentWorkflow>();
         services.AddScoped<BalanceHistoryQuery>();
         services.AddScoped<RefundWorkflow>();
+        services.AddScoped<ReceiptVoiding>();
         services.AddScoped<PaymentProviderWorkflow>();
         services.AddScoped<FinanceSettingsWorkflow>();
         services.AddScoped<PaymentQueueWorkflow>();

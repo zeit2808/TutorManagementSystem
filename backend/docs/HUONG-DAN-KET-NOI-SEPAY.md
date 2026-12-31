@@ -69,7 +69,7 @@ Chỉ bật Tự động khi báo cáo hiện **"Máy và người ghi khớp nh
 | Nhiều webhook sai chữ ký | Vừa đổi Secret Key thì cập nhật cả hai nơi; nếu không, có thể có người thử gửi webhook giả (không gây mất tiền) |
 | Giao dịch lỗi xử lý 5 lần | Xem lỗi, sửa nguyên nhân, bấm **Thử lại** ở hàng chờ |
 | Tiền vào nhưng chưa được ghi biên lai | Worker thanh toán có thể đang dừng: báo kỹ thuật |
-| Webhook có giao dịch nhưng API SePay không có | Đối chiếu sao kê; nếu tiền đã vào, ghi tay biên lai và báo SePay |
+| Webhook có giao dịch nhưng API SePay không có | Đối chiếu sao kê; nếu tiền đã vào, bấm **Lấy giao dịch ngay**, vẫn không có thì báo SePay. Không ghi thành tiền mặt (tính hai lần) |
 | SePay đổi dữ liệu giao dịch đã ghi | Hệ thống giữ bản đã ghi; đối chiếu sao kê ngân hàng |
 | Chặn được một lần ghi biên lai trùng, hoặc sổ lệch | Không tự sửa; báo kỹ thuật |
 

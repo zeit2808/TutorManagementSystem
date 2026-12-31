@@ -152,7 +152,7 @@ public sealed class TuitionPerformanceTests(ITestOutputHelper output)
         {
             await using var db = new FinanceDbContext(financeOptions);
             var who = seeded.StudentIds[1 + payer++ % (seeded.StudentIds.Length - 1)];
-            var result = await Workflow(db).RecordPaymentAsync(center, who, 100_000, "Cash", null, null, null, null, null,
+            var result = await Workflow(db).RecordPaymentAsync(center, who, 100_000, "Cash", null, null, null, null, Guid.NewGuid(),
                 seeded.OwnerId, default);
             Assert.True(result.IsSuccess, result.IsSuccess ? null : result.Error.ToString());
         });
@@ -164,7 +164,7 @@ public sealed class TuitionPerformanceTests(ITestOutputHelper output)
             await using var db = new FinanceDbContext(financeOptions);
             var timer = Stopwatch.StartNew();
             var result = await Workflow(db).RecordPaymentAsync(center, seeded.StudentIds[100 + i], 100_000, "Cash", null, null,
-                null, null, null, seeded.OwnerId, default);
+                null, null, Guid.NewGuid(), seeded.OwnerId, default);
             Assert.True(result.IsSuccess);
             return timer.Elapsed.TotalMilliseconds;
         }));

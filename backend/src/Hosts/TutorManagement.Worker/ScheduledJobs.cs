@@ -53,7 +53,8 @@ public sealed partial class SchedulerWorker(
 }
 
 /// <summary>
-/// H15: bills new tuition cycles, reminds overdue charges and owners about waiting refunds. Hourly is enough; each is reminded once.
+/// H15: bills new tuition cycles, reminds overdue charges (once) and owners about refunds waiting for approval (once) or
+/// approved but unpaid (every three days). Hourly is enough.
 /// </summary>
 public sealed partial class TuitionRemindersJob(TuitionReminders reminders, RefundReminders refunds,
     ILogger<TuitionRemindersJob> logger) : IScheduledJob

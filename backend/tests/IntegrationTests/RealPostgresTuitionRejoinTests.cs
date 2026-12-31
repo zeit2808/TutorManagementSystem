@@ -102,7 +102,7 @@ public sealed class RealPostgresTuitionRejoinTests
         async Task<StudentTuitionDto> Account(Guid id) => (await Run(x => x.StudentAccountAsync(centerId, id, default))).Value;
         async Task<ChargeDto[]> Charges(Guid id) => [.. (await Run(x => x.ListChargesAsync(centerId, "All", null, id, null, 1, 50, default))).Items];
         async Task Pay(Guid id, long amount) => Assert.True((await Run(x =>
-            x.RecordPaymentAsync(centerId, id, amount, "Cash", null, null, null, null, null, actor, default))).IsSuccess);
+            x.RecordPaymentAsync(centerId, id, amount, "Cash", null, null, null, null, Guid.NewGuid(), actor, default))).IsSuccess);
         async Task Leave(Guid id)
         {
             await using var db = Academics(connectionString);
@@ -144,7 +144,7 @@ public sealed class RealPostgresTuitionRejoinTests
         {
             var tuition = new TuitionWorkflow(new TuitionStore(db, clock, Services), new TuitionAcademicsReader(db), new NoNames(), clock);
             Assert.True((await tuition.SetFeeAsync(centerId, cls, 4_800_000, 12, false, actor, default)).IsSuccess);
-            Assert.True((await tuition.RecordPaymentAsync(centerId, students[0].Id, 4_800_000, "Cash", null, null, null, null, null, actor, default)).IsSuccess);
+            Assert.True((await tuition.RecordPaymentAsync(centerId, students[0].Id, 4_800_000, "Cash", null, null, null, null, Guid.NewGuid(), actor, default)).IsSuccess);
         }
         await using (var db = Finance(connectionString))
         {
