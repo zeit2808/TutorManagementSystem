@@ -1,6 +1,6 @@
 # An toàn thanh toán: kế hoạch theo đợt
 
-Trạng thái: **đề xuất 31/12/2026, chờ chốt mục 2**. Module `Finance`. Liên quan: `THANH-TOAN-QR-KE-HOACH.md`, `SO-DU-HOC-SINH-KE-HOACH.md`, `KE-HOACH-KIEN-TRUC-VA-VAN-HANH.md` (A6, A7, T-1 đến T-11).
+Trạng thái: **đề xuất 31/12/2026, chờ chốt mục 2; sửa cùng ngày: bỏ Đợt 1 vì đã có sẵn**. Module `Finance`. Liên quan: `THANH-TOAN-QR-KE-HOACH.md`, `SO-DU-HOC-SINH-KE-HOACH.md`, `KE-HOACH-KIEN-TRUC-VA-VAN-HANH.md` (A6, A7, T-1 đến T-11).
 
 Mục tiêu: mỗi đồng thật chỉ được ghi **một lần**, đúng người, và khi có gì lệch thì có người biết. Giữ nguyên cách đang chạy: webhook chỉ là chuông, chỉ dữ liệu từ API SePay mới tự ghi tiền.
 
@@ -8,14 +8,15 @@ Mục tiêu: mỗi đồng thật chỉ được ghi **một lần**, đúng ng�
 
 | # | Vấn đề | Mức | Đợt |
 |---|---|---|---|
-| V1 | Nhân viên ghi tay "Chuyển khoản", SePay lại ghi thêm một biên lai cho cùng số tiền | Gấp | 1 |
+| V1 | ~~Ghi tay "Chuyển khoản" rồi SePay ghi thêm lần nữa~~ **Đã chặn sẵn từ 10/11/2026**, xem Đợt 1 | Không còn | 1 |
+| V1b | Chế độ Tự động: SePay không báo một khoản có thật thì không có cách ghi, trong khi cảnh báo lại bảo "ghi tay biên lai". Màn hình vẫn cho chọn Chuyển khoản, bấm Ghi mới báo lỗi | Nhỏ | 2 |
 | V2 | Hoàn tiền đã duyệt mà quên chuyển thì không ai được nhắc, tiền bị giữ mãi | Gấp | 2 |
 | V3 | Huỷ biên lai và duyệt hoàn tiền không hỏi lại mật khẩu; Chủ không được báo khi có biên lai bị huỷ | Nên làm | 2 |
 | V4 | Khoản chuyển khoản bấm nhầm "Bỏ qua" thì không mở lại được | Nên làm | 2 |
 | V5 | API thu tiền không bắt buộc mã chống trùng (màn hình web thì luôn gửi) | Nên làm | 2 |
 | V6 | Có nhiều webhook đúng chữ ký mà không có giao dịch thật (dấu hiệu lộ khoá): chỉ thấy ở đối soát đêm | Nên làm | 3 |
 | V7 | Webhook không đọc được mã: chỉ giữ nội dung bản đầu tiên; chưa giới hạn theo IP | Nhỏ | 3 |
-| V8 | Chưa có thời gian chờ tối đa cho khoá và câu lệnh database | Nên làm | 3 |
+| V8 | Chưa đặt riêng thời gian chờ khoá database; hiện chỉ có mức mặc định 30 giây của thư viện | Nên làm | 3 |
 | V9 | Tiền mặt không có bước chốt quỹ | Nên làm | 4 |
 | V10 | Chưa sao lưu database (A6), chưa cất khoá bí mật an toàn (A7), chưa có hướng dẫn xử lý sự cố (T-10) | Gấp trước khi chạy thật | 5 |
 | V11 | Chưa thử với ngân hàng thật (T-1, T-2), chưa có điều kiện chuyển sang Tự động (T-3) | Gấp trước khi chạy thật | 6 |
@@ -27,8 +28,7 @@ Nếu không có ý kiến khác thì làm theo cột "Đề xuất".
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
-| Q1 | SePay đang Tự động mà nhân viên muốn ghi tay một khoản chuyển khoản | Chọn đúng giao dịch trong danh sách. Chưa thấy giao dịch thì chỉ **Quản lý hoặc Chủ** được ghi, kèm lý do |
-| Q2 | Tiền về sau, trùng học sinh và số tiền với một biên lai ghi tay chưa ghép | **Không tự ghép, không tự ghi.** Vào hàng chờ "Có thể đã ghi tay" để người xem quyết định |
+| Q1, Q2 | Ghi tay khoản chuyển khoản khi SePay đang Tự động | **Bỏ**: hệ thống đã từ chối sẵn, giữ nguyên |
 | Q3 | Huỷ biên lai | Vẫn cho Quản lý và Chủ, thêm **nhập lại mật khẩu**, email báo Chủ |
 | Q4 | Nhắc hoàn tiền đã duyệt mà chưa chuyển | Sau 2 ngày, rồi mỗi 3 ngày, tới khi xong |
 | Q5 | Chốt quỹ tiền mặt | Theo **từng người thu, mỗi ngày**. Người thu nhập số đếm được, Quản lý hoặc Chủ nhận tiền và xác nhận |
@@ -36,16 +36,15 @@ Nếu không có ý kiến khác thì làm theo cột "Đề xuất".
 
 ## 3. Các đợt
 
-### Đợt 1: Chặn ghi trùng chuyển khoản (V1)
+### Đợt 1: Không cần làm (V1)
 
-- **Khi ghi tay, chế độ Tự động:** form "Thu tiền" chọn Chuyển khoản sẽ hiện các giao dịch đang chờ. Chọn một giao dịch thì dùng luồng gán đã có, nên mỗi giao dịch chỉ có một biên lai.
-- **Chưa thấy giao dịch:** ghi biên lai có đánh dấu "chờ đối chiếu ngân hàng" và lý do. Máy chủ kiểm tra quyền, không chỉ ẩn nút.
-- **Khi SePay báo tiền về:** trước khi tự ghi, tìm biên lai Chuyển khoản ghi tay còn hiệu lực, chưa ghép, cùng học sinh, cùng số tiền, ngày nhận lệch tối đa 3 ngày. Nếu có thì chuyển vào hàng chờ với lý do mới. Áp dụng cho cả biên lai ghi lúc còn Chạy thử.
-- **Khi gán tay từ hàng chờ:** kiểm tra giống vậy và hỏi người dùng.
-- **Hai lựa chọn cho người xem:** "Ghép vào biên lai PT-…" (không đổi số dư) hoặc "Là khoản khác" (ghi biên lai mới, bắt buộc lý do).
-- **Đối soát đêm:** biên lai "chờ đối chiếu" quá 3 ngày không thấy tiền thì báo Chủ.
-- **Database:** thêm cột đánh dấu và lý do ở `receipts`, thêm lý do xem lại mới. Việc kiểm tra nằm trong khoá sổ của trung tâm để hai bên không chạy lọt qua nhau.
-- **Test bắt buộc:** ghi tay trước rồi tiền về; tiền về trước rồi ghi tay; hai việc cùng lúc; hai lần chuyển thật cùng số tiền; ghép rồi huỷ biên lai; hồ sơ học sinh đã gộp.
+Bản đầu của kế hoạch ghi sai rằng nhân viên vẫn ghi tay được biên lai chuyển khoản khi SePay đang Tự động. Code đã chặn từ trước:
+
+- `RecordPaymentAsync` từ chối với lỗi `tuition_bank_transfer_automatic`; tiền mặt vẫn ghi được. Có test trong `RealPostgresAutoBookingTests`.
+- Khoản chuyển trước lúc bật Tự động (đã ghi tay lúc Chạy thử) bị bỏ qua, không ghi lại.
+- Mỗi giao dịch ngân hàng chỉ có một biên lai còn hiệu lực, ép ở database.
+
+Phần còn lại là lỗi con người: chọn "Tiền mặt" cho một khoản chuyển khoản. Hệ thống không phân biệt chắc chắn được; bước chốt quỹ (Đợt 4) sẽ làm lộ ra, vì quỹ thiếu đúng số tiền đó.
 
 ### Đợt 2: Siết các thao tác về tiền (V2–V5)
 
@@ -54,6 +53,7 @@ Nếu không có ý kiến khác thì làm theo cột "Đề xuất".
 - Email báo Chủ khi biên lai bị huỷ: ai, số tiền, lý do.
 - Nút "Đưa lại vào hàng chờ" cho khoản do người bấm Bỏ qua, có lý do và lưu lịch sử. Không áp dụng cho khoản hệ thống tự bỏ qua.
 - API thu tiền bắt buộc `requestId`. Web đã gửi sẵn.
+- Chế độ Tự động: form "Thu tiền" báo ngay là chuyển khoản do SePay ghi và dẫn sang tab Chuyển khoản. Sửa câu cảnh báo của đối soát cho khớp: bấm đối soát lại, liên hệ SePay, không bảo ghi tay (V1b).
 
 ### Đợt 3: Webhook và database chịu lỗi tốt hơn (V6–V8)
 
@@ -85,9 +85,9 @@ Nếu không có ý kiến khác thì làm theo cột "Đề xuất".
 
 ## 4. Thứ tự và phụ thuộc
 
-- Đợt 1 đến 4 làm được ngay, không cần tài khoản ngoài. Mỗi đợt là một cặp PR backend và frontend, có thể merge riêng.
-- Đợt 5 cần máy chủ và tài khoản Backblaze B2. Đợt 6 cần tài khoản ngân hàng thật nối SePay và phải sau Đợt 1 và 5.
-- Nếu muốn chạy thật sớm: 1 → 2 → 5 → 6, còn 3 và 4 làm sau.
+- Đợt 2 đến 4 làm được ngay, không cần tài khoản ngoài. Mỗi đợt là một cặp PR backend và frontend, có thể merge riêng.
+- Đợt 5 cần máy chủ và tài khoản Backblaze B2. Đợt 6 cần tài khoản ngân hàng thật nối SePay và phải sau Đợt 2 và 5.
+- Nếu muốn chạy thật sớm: 2 → 5 → 6, còn 3 và 4 làm sau.
 
 ## 5. Mỗi đợt coi là xong khi
 
