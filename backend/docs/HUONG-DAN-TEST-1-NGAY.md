@@ -75,7 +75,6 @@ Mục **Học sinh** có đúng **5 em**. Trong bản này gọi tắt bằng t�
 | T | Nguyễn Thị T | HS-000010 | `athocsinh5` | Lý |
 
 - **Dũng (Đỗ Văn Dũng) chưa có lúc này.** Bạn tự tạo em ở bước **4B**, từ đó trung tâm có 6 em. Dũng không có tài khoản đăng nhập.
-- **Hạ có hai tên.** Đăng nhập `athocsinh4` thì tên tài khoản hiện là **Phạm Thu Hà**, còn hồ sơ ở trung tâm (Học sinh, Công nợ, Điểm danh) là **Lâm Tri Hạ**. Cùng một em, bản này gọi là **Hạ**.
 - Mã bị nhảy số vì các hồ sơ thử cũ đã lưu trữ. Bỏ qua.
 
 Mở `atquanly` → **Học phí** → **Công nợ** → **Tất cả**, phải thấy đúng 5 dòng:
