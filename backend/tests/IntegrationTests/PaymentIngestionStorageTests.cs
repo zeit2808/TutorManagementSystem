@@ -262,11 +262,25 @@ public sealed class RealPostgresPaymentIngestionStorageTests
             BankTransaction.Receive(configA, PaymentIngestionDomainTests.Transfer($"txn3-{marker}", null, account), FetchedBy.Periodic, Now),
             BankTransaction.Receive(configA, PaymentIngestionDomainTests.Transfer($"txn4-{marker}", null, account), FetchedBy.Periodic, Now))));
 
-        // ---- a webhook id is stored once per config ----
+        // ---- one webhook body is stored once per config; the row cannot be edited, removed or counted down ----
         Assert.Null(await UniqueViolation(options, db =>
             db.PaymentWebhookDeliveries.Add(PaymentWebhookDelivery.Create(configA.Id, 44412, reference, 100_000, "{}", Now))));
-        Assert.Equal("ux_payment_webhook_deliveries_webhook", await UniqueViolation(options, db =>
+        Assert.Equal("ux_payment_webhook_deliveries_body", await UniqueViolation(options, db =>
             db.PaymentWebhookDeliveries.Add(PaymentWebhookDelivery.Create(configA.Id, 44412, reference, 100_000, "{}", Now))));
+        await using (var db = new FinanceDbContext(options))
+        {
+            foreach (var sql in new[]
+                     {
+                         "UPDATE finance.payment_webhook_deliveries SET amount = 1 WHERE config_id = {0}",
+                         "UPDATE finance.payment_webhook_deliveries SET raw_body = '[]' WHERE config_id = {0}",
+                         "UPDATE finance.payment_webhook_deliveries SET delivery_count = 0 WHERE config_id = {0}",
+                         "DELETE FROM finance.payment_webhook_deliveries WHERE config_id = {0}"
+                     })
+            {
+                var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync(sql, configA.Id));
+                Assert.Equal(PostgresErrorCodes.RestrictViolation, refused.SqlState);
+            }
+        }
 
         // ---- secrets read back through the database still decrypt; the amount check holds ----
         await using (var db = new FinanceDbContext(options))

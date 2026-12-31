@@ -47,6 +47,25 @@ public sealed class PaymentOperationsRuleTests
     private static MonitorSnapshot Snapshot(params MonitorConfig[] configs) => new(configs, [], [], [], [], []);
 
     [Fact]
+    public void False_doorbells_alert_on_a_burst_and_close_after_a_quiet_day()
+    {
+        var center = Guid.NewGuid();
+        var now = Local(10, 12);
+        IReadOnlyList<AlertDraft> Drafts(long hour, long day, bool open, PaymentProviderMode mode = PaymentProviderMode.Auto) =>
+            PaymentMonitor.Decide(Snapshot(Config(center, now, mode: mode) with
+            {
+                FalseDoorbellsLastHour = hour, FalseDoorbellsLastDay = day, DoorbellAlertOpen = open
+            }), now)[center];
+
+        Assert.Empty(Drafts(9, 40, open: false));
+        Assert.Equal(AlertKinds.FalseDoorbells, Assert.Single(Drafts(10, 10, open: false)).Kind);
+        Assert.Single(Drafts(0, 1, open: true));
+        Assert.Empty(Drafts(0, 0, open: true));
+        Assert.Empty(Drafts(50, 50, open: false, PaymentProviderMode.Off));
+        Assert.Contains(AlertKinds.FalseDoorbells, PaymentMonitor.Resolvable);
+    }
+
+    [Fact]
     public void Bad_signatures_alert_on_a_burst_stay_open_while_they_continue_and_close_after_a_quiet_day()
     {
         var center = Guid.NewGuid();
@@ -224,7 +243,7 @@ public sealed class RealPostgresReconciliationTests
             db.PaymentWebhookDeliveries.AddRange(
                 PaymentWebhookDelivery.Create(config.Id, 7001, good.ReferenceCode, 500_000, """{"transferType":"in"}""", Local(19, 9)),
                 PaymentWebhookDelivery.Create(config.Id, 7002, $"RX{marker}", 250_000, """{"transferType":"in"}""", Local(19, 13)),
-                PaymentWebhookDelivery.Create(config.Id, 7003, $"RO{marker}", 90_000, """{"transferType":"out"}""", Local(19, 14)));
+                PaymentWebhookDelivery.Create(config.Id, 7003, $"RO{marker}", 90_000, """{"transferType":"out"}""", Local(19, 14), "out"));
             await db.SaveChangesAsync();
         }
         // SePay: the four we stored (one now reported differently), plus one the 5-minute pull never saw.
@@ -422,6 +441,35 @@ public sealed class RealPostgresReconciliationTests
         Assert.Equal(PaymentAlertState.Resolved, alerts.Single(x => x.Kind == AlertKinds.ApiDown).State);
         Assert.Equal(PaymentAlertState.Open, alerts.Single(x => x.Kind == AlertKinds.BadSignatures).State);
         Assert.Equal(6, alerts.Single(x => x.Kind == AlertKinds.BadSignatures).Metric);
+
+        // Signed webhooks SePay cannot explain: nine are not enough, a replayed one makes the tenth, money going out never
+        // counts and neither does one that is too fresh to judge.
+        clock.Now = Local(22, 6, 45);
+        async Task Ring(int id, string? type, DateTimeOffset at)
+        {
+            await using var db = new FinanceDbContext(options);
+            db.PaymentWebhookDeliveries.Add(PaymentWebhookDelivery.Create(config.Id, id, $"F{id}{marker}", 1_000, "{}", at, type));
+            await db.SaveChangesAsync();
+        }
+        await Sql($"UPDATE finance.payment_provider_configs SET last_pulled_at_utc = '{Local(22, 6, 44):O}' WHERE id = @config");
+        for (var i = 1; i <= 9; i++) await Ring(8000 + i, i % 2 == 0 ? "in" : null, Local(22, 6, 30));
+        await Ring(8100, "out", Local(22, 6, 30));
+        await Ring(8101, "in", Local(22, 6, 44));
+        await Monitor();
+        Assert.DoesNotContain(await Alerts(), x => x.Kind == AlertKinds.FalseDoorbells);
+        await Sql("UPDATE finance.payment_webhook_deliveries SET delivery_count = 11 WHERE config_id = @config AND webhook_id = 8100");
+        await Monitor();
+        Assert.Equal(10, (await Alerts()).Single(x => x.Kind == AlertKinds.FalseDoorbells).Metric);
+        emails = await Emails();
+        Assert.Equal(3, emails.Count);
+        Assert.Contains("Nhiều webhook báo tiền", emails[2].Subject, StringComparison.Ordinal);
+        await Sql($"""
+            SELECT set_config('finance.purge_webhooks', 'on', true);
+            DELETE FROM finance.payment_webhook_deliveries WHERE config_id = @config AND webhook_id >= 8000;
+            DELETE FROM iam.email_outbox_messages WHERE recipient = '{ownerUser.Email}' AND subject LIKE '%Nhiều webhook báo tiền%';
+            """);
+        await Monitor();
+        Assert.Equal(PaymentAlertState.Resolved, (await Alerts()).Single(x => x.Kind == AlertKinds.FalseDoorbells).State);
 
         // SePay fails again later: the same alert opens again and is emailed again.
         clock.Now = Local(22, 6, 50);

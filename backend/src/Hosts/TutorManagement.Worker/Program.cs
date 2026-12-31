@@ -22,6 +22,11 @@ var connectionString = DatabaseConnectionPool.Tune(
         ?? throw new InvalidOperationException("Connection string 'MainDatabase' is not configured."),
     dbMinPoolSize,
     dbIdleLifetimeSeconds);
+// Nobody waits on a screen here, so the Worker is more patient than the API; it retries what times out.
+connectionString = DatabaseConnectionPool.WithTimeouts(connectionString,
+    builder.Configuration.GetValue("DatabaseTimeouts:LockSeconds", 25),
+    builder.Configuration.GetValue("DatabaseTimeouts:StatementSeconds", 28),
+    builder.Configuration.GetValue("DatabaseTimeouts:IdleInTransactionSeconds", 300));
 
 builder.Services.AddSharedInfrastructure();
 builder.Services.AddIdentityAccessEmailWorker(connectionString, builder.Configuration);
@@ -41,6 +46,7 @@ builder.Services.AddHostedService<Worker>();
 builder.Services.AddOpsPersistence(connectionString);
 builder.Services.AddScheduledJob<TuitionRemindersJob>(TuitionRemindersJob.Name, TimeSpan.FromHours(1));
 builder.Services.AddScheduledJob<BalanceAuditJob>(BalanceAuditJob.Name, TimeSpan.FromHours(1));
+builder.Services.AddScheduledJob<UnreadableWebhookRetentionJob>(UnreadableWebhookRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddScheduledJob<SecurityAuditRetentionJob>(SecurityAuditRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddScheduledJob<InvitationRetentionJob>(InvitationRetentionJob.Name, TimeSpan.FromDays(1));
 builder.Services.AddScheduledJob<StudentLinkRetentionJob>(StudentLinkRetentionJob.Name, TimeSpan.FromDays(1));

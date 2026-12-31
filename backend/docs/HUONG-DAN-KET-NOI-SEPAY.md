@@ -67,6 +67,7 @@ Chỉ bật Tự động khi báo cáo hiện **"Máy và người ghi khớp nh
 |---|---|
 | Không lấy được giao dịch từ SePay quá 1 giờ | Tiền vẫn ở ngân hàng, sẽ được ghi khi SePay hoạt động lại. Nếu lỗi là token bị từ chối: tạo token mới và lưu lại |
 | Nhiều webhook sai chữ ký | Vừa đổi Secret Key thì cập nhật cả hai nơi; nếu không, có thể có người thử gửi webhook giả (không gây mất tiền) |
+| Nhiều webhook báo tiền nhưng SePay không có giao dịch | Khoá webhook có thể đã lộ. Tạo Secret Key mới trong SePay, rồi nhập khoá mới ở kết nối SePay của ứng dụng. Không có tiền nào bị ghi sai |
 | Giao dịch lỗi xử lý 5 lần | Xem lỗi, sửa nguyên nhân, bấm **Thử lại** ở hàng chờ |
 | Tiền vào nhưng chưa được ghi biên lai | Worker thanh toán có thể đang dừng: báo kỹ thuật |
 | Webhook có giao dịch nhưng API SePay không có | Đối chiếu sao kê; nếu tiền đã vào, bấm **Lấy giao dịch ngay**, vẫn không có thì báo SePay. Không ghi thành tiền mặt (tính hai lần) |

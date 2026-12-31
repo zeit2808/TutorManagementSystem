@@ -245,10 +245,11 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
             FROM finance.payment_webhook_deliveries d
             JOIN finance.payment_provider_configs c ON c.id = d.config_id
             WHERE c.center_id = @center AND d.reference_code IS NOT NULL AND d.first_seen_at_utc < @hour
-              AND COALESCE(d.raw_body::jsonb ->> 'transferType', 'in') = 'in'
+              AND COALESCE(d.transfer_type, 'in') = 'in'
               AND NOT EXISTS (SELECT 1 FROM finance.bank_transactions t
                               WHERE t.config_id = d.config_id AND t.reference_code = d.reference_code
                                 AND (d.amount IS NULL OR t.amount = d.amount))
+            ORDER BY d.first_seen_at_utc DESC LIMIT 100
             """, center, P("hour", NpgsqlDbType.TimestampTz, now.AddHours(-1).ToUniversalTime())))
             findings.Add(new FindingDraft(FindingKinds.DoorbellWithoutTransfer, null, null, row.TransferId, row.Amount,
                 $"SePay gửi webhook ký đúng cho mã ngân hàng {row.Text} nhưng API không có giao dịch tương ứng. " +
@@ -451,13 +452,43 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
     public async Task<MonitorSnapshot> ReadMonitorSnapshotAsync(DateTimeOffset now, CancellationToken token)
     {
         var configs = await db.Database.SqlQueryRaw<MonitorConfigRow>("""
+            WITH odd AS (
+                -- 1 for a webhook that a later pull did not explain, plus every delivery beyond SePay's own retries.
+                SELECT d.config_id, d.last_seen_at_utc,
+                       GREATEST(d.delivery_count - @honest, 0) + CASE
+                           WHEN d.first_seen_at_utc <= @settled AND c.last_pulled_at_utc > d.first_seen_at_utc + interval '5 minutes'
+                                AND COALESCE(d.transfer_type, 'in') = 'in'
+                                AND NOT EXISTS (
+                                    SELECT 1 FROM finance.bank_transactions t
+                                    WHERE t.config_id = d.config_id
+                                      AND (t.reference_code = d.reference_code
+                                           OR d.reference_code IS NULL AND t.amount = d.amount
+                                              AND t.first_seen_at_utc > d.first_seen_at_utc - interval '1 hour'))
+                           THEN 1 ELSE 0 END AS n
+                FROM finance.payment_webhook_deliveries d
+                JOIN finance.payment_provider_configs c ON c.id = d.config_id
+                WHERE d.last_seen_at_utc > @day AND c.mode <> 'Off'
+            ), doorbells AS (
+                SELECT config_id, COALESCE(SUM(n) FILTER (WHERE last_seen_at_utc > @hour), 0)::bigint AS hour, SUM(n)::bigint AS day
+                FROM odd GROUP BY config_id
+            )
             SELECT c.id AS "ConfigId", c.center_id AS "CenterId", c.mode AS "Mode", c.last_pull_error AS "LastPullError",
                    c.last_pulled_at_utc AS "LastPulledAtUtc", c.created_at_utc AS "CreatedAtUtc",
                    c.invalid_signature_count AS "InvalidSignatureCount", c.last_invalid_signature_at_utc AS "LastInvalidSignatureAtUtc",
-                   a.metric AS "SignatureBaseline", COALESCE(a.state IN ('Open', 'Acknowledged'), false) AS "SignatureAlertOpen"
+                   a.metric AS "SignatureBaseline", COALESCE(a.state IN ('Open', 'Acknowledged'), false) AS "SignatureAlertOpen",
+                   COALESCE(b.hour, 0) AS "FalseDoorbellsLastHour", COALESCE(b.day, 0) AS "FalseDoorbellsLastDay",
+                   COALESCE(f.state IN ('Open', 'Acknowledged'), false) AS "DoorbellAlertOpen"
             FROM finance.payment_provider_configs c
             LEFT JOIN finance.payment_alerts a ON a.center_id = c.center_id AND a.fingerprint = 'signatures:' || c.id::text
-            """).ToListAsync(token);
+            LEFT JOIN finance.payment_alerts f ON f.center_id = c.center_id AND f.fingerprint = 'doorbells:' || c.id::text
+            LEFT JOIN doorbells b ON b.config_id = c.id
+            """,
+            P("honest", NpgsqlDbType.Integer, PaymentMonitor.MaxHonestDeliveries),
+            P("settled", NpgsqlDbType.TimestampTz, now.Subtract(PaymentMonitor.DoorbellSettle).ToUniversalTime()),
+            P("hour", NpgsqlDbType.TimestampTz,
+                now.Subtract(PaymentMonitor.DoorbellWindow + PaymentMonitor.DoorbellSettle).ToUniversalTime()),
+            P("day", NpgsqlDbType.TimestampTz, now.Subtract(PaymentMonitor.DoorbellQuietAfter).ToUniversalTime()))
+            .ToListAsync(token);
         var failed = await Transfers("""
             SELECT id AS "Id", center_id AS "CenterId", amount AS "Amount", content AS "Content",
                    transacted_at_utc AS "TransactedAtUtc", last_error AS "LastError"
@@ -494,7 +525,7 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
         return new MonitorSnapshot(
             configs.Select(x => new MonitorConfig(x.ConfigId, x.CenterId, Enum.Parse<PaymentProviderMode>(x.Mode), x.LastPullError,
                 x.LastPulledAtUtc, x.CreatedAtUtc, x.InvalidSignatureCount, x.LastInvalidSignatureAtUtc, x.SignatureBaseline,
-                x.SignatureAlertOpen)).ToArray(),
+                x.SignatureAlertOpen, x.FalseDoorbellsLastHour, x.FalseDoorbellsLastDay, x.DoorbellAlertOpen)).ToArray(),
             failed, conflicts, stuck, events.Select(Event).ToArray(), open);
 
         async Task<List<MonitorTransfer>> Transfers(string sql) => await db.Database.SqlQueryRaw<MonitorTransfer>(sql).ToListAsync(token);
@@ -573,7 +604,8 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
 
     public sealed record MonitorConfigRow(Guid ConfigId, Guid CenterId, string Mode, string? LastPullError,
         DateTimeOffset? LastPulledAtUtc, DateTimeOffset CreatedAtUtc, long InvalidSignatureCount,
-        DateTimeOffset? LastInvalidSignatureAtUtc, long? SignatureBaseline, bool SignatureAlertOpen);
+        DateTimeOffset? LastInvalidSignatureAtUtc, long? SignatureBaseline, bool SignatureAlertOpen,
+        long FalseDoorbellsLastHour, long FalseDoorbellsLastDay, bool DoorbellAlertOpen);
 
     public sealed record EventRow(Guid CenterId, string Action, Guid? TargetId, string? Json);
 }

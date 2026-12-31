@@ -41,6 +41,29 @@ public static class DatabaseConnectionPool
     }
 
     /// <summary>
+    /// Makes PostgreSQL itself give up, so a stuck row or lock cannot hold everyone behind it. Whatever times out is
+    /// rolled back whole. Seconds; 0 leaves that limit off. A limit already in the connection string's Options wins.
+    /// Keep lock and statement below Npgsql's 30 s command timeout: the server then answers with a clear error code.
+    /// </summary>
+    public static string WithTimeouts(string connectionString, int lockSeconds, int statementSeconds, int idleInTransactionSeconds)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        if (lockSeconds is < 0 or > 600 || statementSeconds is < 0 or > 3600 || idleInTransactionSeconds is < 0 or > 3600)
+            throw new InvalidOperationException("DatabaseTimeouts settings are outside the supported range.");
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var options = builder.Options ?? string.Empty;
+        foreach (var (name, seconds) in new[]
+                 {
+                     ("lock_timeout", lockSeconds), ("statement_timeout", statementSeconds),
+                     ("idle_in_transaction_session_timeout", idleInTransactionSeconds)
+                 })
+            if (seconds > 0 && !options.Contains(name, StringComparison.OrdinalIgnoreCase))
+                options += $" -c {name}={seconds}s";
+        if (options.Length > 0) builder.Options = options.Trim();
+        return builder.ConnectionString;
+    }
+
+    /// <summary>
     /// Opens <paramref name="count"/> connections at the same time and returns them to the pool, so the first
     /// page after startup does not pay for opening them. Failures are reported, never thrown: an unreachable
     /// database is /health/ready's job, not a reason to stop the API.

@@ -44,6 +44,16 @@ public sealed class DatabaseConnectionPoolTests
     }
 
     [Fact]
+    public void Timeouts_are_added_without_replacing_options_already_set()
+    {
+        var tuned = new NpgsqlConnectionStringBuilder(
+            DatabaseConnectionPool.WithTimeouts(Plain + ";Options=-c lock_timeout=3s", 10, 25, 0));
+
+        Assert.Equal("-c lock_timeout=3s -c statement_timeout=25s", tuned.Options);
+        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPool.WithTimeouts(Plain, 601, 25, 60));
+    }
+
+    [Fact]
     public async Task Warm_up_reports_failures_instead_of_throwing()
     {
         var opened = await DatabaseConnectionPool.WarmUpAsync(

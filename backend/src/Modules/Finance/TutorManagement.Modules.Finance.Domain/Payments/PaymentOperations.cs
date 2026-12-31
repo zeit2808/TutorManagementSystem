@@ -161,6 +161,8 @@ public static class AlertKinds
     public const string TransferFailed = "TransferFailed";
     public const string ApiDown = "ApiDown";
     public const string BadSignatures = "BadSignatures";
+    /// <summary>Signed webhooks that no transfer at the provider explains: the webhook key may have leaked.</summary>
+    public const string FalseDoorbells = "FalseDoorbells";
     public const string StuckReceived = "StuckReceived";
     public const string ReceiptConflict = "ReceiptConflict";
     /// <summary>Changed or unknown data from the provider, and transfers only the reconciliation caught: an owner acknowledges.</summary>

@@ -42,7 +42,8 @@ public sealed record MonitorSnapshot(
 
 public sealed record MonitorConfig(Guid ConfigId, Guid CenterId, PaymentProviderMode Mode, string? LastPullError,
     DateTimeOffset? LastPulledAtUtc, DateTimeOffset CreatedAtUtc, long InvalidSignatureCount,
-    DateTimeOffset? LastInvalidSignatureAtUtc, long? SignatureBaseline, bool SignatureAlertOpen);
+    DateTimeOffset? LastInvalidSignatureAtUtc, long? SignatureBaseline, bool SignatureAlertOpen,
+    long FalseDoorbellsLastHour = 0, long FalseDoorbellsLastDay = 0, bool DoorbellAlertOpen = false);
 
 public sealed record MonitorTransfer(Guid Id, Guid CenterId, long Amount, string Content, DateTimeOffset TransactedAtUtc,
     string? LastError);
@@ -353,11 +354,25 @@ public sealed class PaymentMonitor(IPaymentOpsStore ops, PaymentAlertBook alerts
     public const int SignatureBurst = 5;
     public static readonly TimeSpan SignatureWindow = TimeSpan.FromHours(1);
     public static readonly TimeSpan SignatureQuietAfter = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Signed webhooks the provider's own list does not explain. SePay's test button and one lost transfer stay well
+    /// below this; ten in an hour means someone else can sign.
+    /// </summary>
+    public const int FalseDoorbellBurst = 10;
+    /// <summary>A webhook is judged only after this long: pulls run every 5 minutes and the API may lag behind.</summary>
+    public static readonly TimeSpan DoorbellSettle = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan DoorbellWindow = TimeSpan.FromHours(1);
+    public static readonly TimeSpan DoorbellQuietAfter = TimeSpan.FromHours(24);
+    /// <summary>SePay repeats a delivery at most 7 times; more of the same one is a replay.</summary>
+    public const int MaxHonestDeliveries = 10;
+
     public static readonly TimeOnly DigestAt = new(7, 0);
 
     /// <summary>Kinds the monitor decides alone: they close when their condition goes away.</summary>
     public static readonly string[] Resolvable =
-        [AlertKinds.TransferFailed, AlertKinds.ApiDown, AlertKinds.BadSignatures, AlertKinds.StuckReceived, AlertKinds.ReceiptConflict];
+        [AlertKinds.TransferFailed, AlertKinds.ApiDown, AlertKinds.BadSignatures, AlertKinds.FalseDoorbells,
+            AlertKinds.StuckReceived, AlertKinds.ReceiptConflict];
 
     /// <param name="onlyCenterId">Limits alerts and the digest to one center (tests; a shared database has others).</param>
     public async Task<int> RunOnceAsync(CancellationToken token, Guid? onlyCenterId = null)
@@ -409,6 +424,15 @@ public sealed class PaymentMonitor(IPaymentOpsStore ops, PaymentAlertBook alerts
                     $"{(config.LastInvalidSignatureAtUtc is { } seen ? PaymentAlertBook.Local(seen) : "—")}. Nếu bạn vừa đổi Secret Key, " +
                     "hãy cập nhật cả hai phía; nếu không, có thể ai đó đang thử gửi webhook giả (không gây mất tiền).",
                     burst ? config.InvalidSignatureCount : null));
+
+            // Same idea: opens on a burst, closes after a quiet day.
+            if (config.FalseDoorbellsLastHour >= FalseDoorbellBurst || config.DoorbellAlertOpen && config.FalseDoorbellsLastDay > 0)
+                drafts.Add(new AlertDraft($"doorbells:{config.ConfigId}", AlertKinds.FalseDoorbells,
+                    "Nhiều webhook báo tiền nhưng SePay không có giao dịch",
+                    $"{config.FalseDoorbellsLastDay} webhook ký đúng trong 24 giờ qua mà SePay không có giao dịch tương ứng. Khoá webhook " +
+                    "có thể đã lộ. Không có tiền nào bị ghi sai vì hệ thống chỉ ghi tiền lấy trực tiếp từ SePay. Hãy đổi Secret Key " +
+                    "trong SePay rồi nhập khoá mới ở Học phí → Thanh toán tự động.",
+                    config.FalseDoorbellsLastDay));
         }
 
         foreach (var row in snapshot.Failed)

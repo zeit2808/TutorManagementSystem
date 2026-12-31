@@ -38,6 +38,7 @@ internal sealed class PaymentTestData(string connectionString) : IAsyncDisposabl
             DELETE FROM finance.payment_reconciliation_runs WHERE center_id = ANY(@centers);
             UPDATE finance.bank_transactions SET duplicate_of_id = NULL WHERE center_id = ANY(@centers);
             DELETE FROM finance.bank_transactions WHERE center_id = ANY(@centers);
+            SELECT set_config('finance.purge_webhooks', 'on', true);
             DELETE FROM finance.payment_webhook_deliveries
               WHERE config_id IN (SELECT id FROM finance.payment_provider_configs WHERE center_id = ANY(@centers));
             DELETE FROM finance.payment_provider_configs WHERE center_id = ANY(@centers);

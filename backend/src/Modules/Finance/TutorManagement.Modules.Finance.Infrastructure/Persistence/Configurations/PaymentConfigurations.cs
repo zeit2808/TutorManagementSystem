@@ -140,11 +140,17 @@ public sealed class PaymentWebhookDeliveryConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.ReferenceCode).HasColumnName("reference_code").HasMaxLength(PaymentWebhookDelivery.MaxReferenceLength);
         builder.Property(x => x.Amount).HasColumnName("amount");
         builder.Property(x => x.RawBody).HasColumnName("raw_body");
+        builder.Property(x => x.BodyHash).HasColumnName("body_hash").HasMaxLength(PaymentWebhookDelivery.HashLength);
+        builder.Property(x => x.TransferType).HasColumnName("transfer_type").HasMaxLength(PaymentWebhookDelivery.MaxTransferTypeLength);
+        builder.Property(x => x.Signature).HasColumnName("signature").HasMaxLength(PaymentWebhookDelivery.HashLength);
+        builder.Property(x => x.SignedAtSeconds).HasColumnName("signed_at_seconds");
         builder.Property(x => x.DeliveryCount).HasColumnName("delivery_count");
         builder.Property(x => x.FirstSeenAtUtc).HasColumnName("first_seen_at_utc");
         builder.Property(x => x.LastSeenAtUtc).HasColumnName("last_seen_at_utc");
         builder.HasOne<PaymentProviderConfig>().WithMany().HasForeignKey(x => x.ConfigId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => new { x.ConfigId, x.WebhookId }).IsUnique().HasDatabaseName("ux_payment_webhook_deliveries_webhook");
+        builder.HasIndex(x => new { x.ConfigId, x.WebhookId, x.BodyHash }).IsUnique().HasDatabaseName("ux_payment_webhook_deliveries_body");
+        // The minute monitor reads the last day only.
+        builder.HasIndex(x => x.LastSeenAtUtc).HasDatabaseName("ix_payment_webhook_deliveries_last_seen");
     }
 }
 
