@@ -1,41 +1,51 @@
-# Bản test toàn bộ hệ thống trong 4 ngày (tự làm một mình)
+# Bản test toàn bộ hệ thống trong 1 ngày (T5 31/12/2026)
 
-Dùng trung tâm **Ánh Trăng** trên máy local. Bản này tính cho **tối 30/12/2026**, khi chưa làm bước test nào. Đã có phần **số dư học phí, nạp trước và hoàn tiền**.
+Dùng trung tâm **Ánh Trăng** trên máy local. Làm hết trong **hôm nay**, không phải chờ sang ngày khác.
 
-| Ngày | Làm gì | Vì sao đúng ngày đó |
-|---|---|---|
-| **Ngày 1 · tối nay T4 30/12** | Chuẩn bị, giáo viên điểm danh (**1A, trước 0:00**), rồi học phí | Lớp Văn học 18:00 tối nay. Từ 31/12 đến 04/01 **không có buổi nào**, nên tối nay là dịp duy nhất để giáo viên điểm danh thật |
-| **Ngày 2 · T5 31/12** | Chuyển lớp, nghỉ học, lịch dạy, lương | Phải xong **trước 0:00** để thấy tháng 12 còn chưa kết thúc |
-| **Ngày 3 · T6 01/01** | Kỳ học phí mới, chốt lương, đăng ký online | Lớp Toán sang kỳ 2 |
-| **Ngày 4 · T7 02/01** | **Hoàn tiền**, thành viên, tài khoản, trung tâm mới, điện thoại | Phần hoàn tiền (4A) phải làm **trước 04/01**, là ngày lớp Anh bắt đầu tính tiền |
+| Phần | Làm gì | Khoảng |
+|---|---|--:|
+| 1 | Chuẩn bị | 15 phút |
+| 2 | Giáo viên điểm danh | 5 phút |
+| 3 | Học phí, thu tiền, số dư | 60 phút |
+| 4 | Chuyển lớp, học sinh mới, nghỉ học | 30 phút |
+| 5 | Lịch dạy, đăng ký online, link mời | 45 phút |
+| 6 | Lương giáo viên | 30 phút |
+| 7 | Hoàn tiền | 20 phút |
+| 8 | **Kỳ học phí mới bắt đầu ngay hôm nay** | 15 phút |
+| 9 | Thành viên, tài khoản, trung tâm mới, điện thoại | 60 phút |
 
-- Mỗi ngày khoảng 1,5–2 giờ. Làm **đúng thứ tự**: bước sau dùng dữ liệu của bước trước.
-- **Tối nay không kịp hết:** chỉ cần xong mục 1 và **1A**. Phần 1B–1G để sáng 31/12 làm tiếp rồi sang Ngày 2, số tiền không đổi.
-- **Ngày 1 và Ngày 2 phải xong trước 01/01.** Trễ hơn thì kỳ Toán mới đã bắt đầu và các số tiền sẽ khác.
-- Số tiền học phí và lương dưới đây đã chạy thử tối 30/12 trên bản sao dữ liệu hiện tại của bạn, kể cả các mốc sau 01/01 (bằng đồng hồ giả).
-- Kết quả khác "Mong đợi": đừng sửa bừa cho khớp. Ghi lại theo mẫu ở mục 7 rồi làm tiếp.
+- Làm **đúng thứ tự**: phần sau dùng dữ liệu của phần trước.
+- **Phần 2 đến 8 phải xong trước 0:00 tối nay.** Sang 01/01 lớp Toán vào kỳ 2, các số tiền sẽ khác. Phần 9 để hôm sau cũng được.
+- Các con số học phí, số dư, hoàn tiền và lương đã được chạy thử sáng 31/12 trên bản sao dữ liệu của bạn, theo đúng thứ tự dưới đây.
+- Kết quả khác "Mong đợi": đừng sửa bừa cho khớp. Ghi lại theo mẫu ở mục 12 rồi làm tiếp.
 
-## 1. Chuẩn bị (một lần)
+**Dữ liệu đã chỉnh sẵn cho hôm nay (không phải làm lại):**
+
+- Buổi **Văn** tối 30/12 đã dời sang **07:00–08:30 sáng nay**, để giáo viên có buổi điểm danh thật trong ngày.
+- Khoản quá hạn của **Châu** được đánh dấu "chưa nhắc", để hôm nay thấy được email nhắc nợ.
+
+## 1. Chuẩn bị
 
 ### 1.1. Khởi động
 
-Code mới đã có trên máy và database đã nâng cấp (tối 30/12), **không phải chạy DbMigrator nữa**.
+Database đã nâng cấp, **không phải chạy DbMigrator**.
 
-1. Visual Studio: bấm **Shift+F5** nếu API hoặc Worker đang chạy.
-2. Sao lưu trước khi test:
+1. PostgreSQL phải đang chạy. Nếu chưa, mở PowerShell quyền Administrator: `Start-Service postgresql-x64-18`.
+2. Sao lưu:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten truoc-ngay-1
+powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten bat-dau-test
 ```
 
 3. Visual Studio: **Build → Rebuild Solution**, rồi chạy **API** và **Worker**. Thiếu Worker thì không có email và không có nhắc nợ.
-4. FE: tắt cửa sổ `npm run dev` cũ, chạy lại lệnh dưới, rồi mở `http://localhost:3000`.
+4. FE: nếu chưa chạy thì chạy lệnh dưới, rồi mở `http://localhost:3000`.
 
 ```powershell
 npm --prefix D:\Project\QuanLyDayThemFE run dev
 ```
 
-5. *Kiểm tra đúng bản mới:* `moonlit` → **Học phí** phải có tab **Hoàn tiền**. Không có thì FE đang chạy bản cũ.
+5. *Kiểm tra đúng bản mới:* `moonlit` → **Học phí** phải có tab **Hoàn tiền**.
+6. *Email nhắc nợ:* vài phút sau khi Worker chạy, Gmail của bạn nhận **một** thư "Nhắc học phí quá hạn" gửi cho Châu, ghi còn **400.000đ**, hạn 22/12. Tắt rồi mở lại Worker: **không** có thư thứ hai.
 
 ### 1.2. Tài khoản
 
@@ -72,26 +82,24 @@ Còn phải thu **3.600.000đ**, quá hạn **2.800.000đ**. Số khác thì nh�
 |---|---|---|---|
 | Toán (mở 01/12) | T3, T6 · 18:00–19:30 | T3 29/12, chưa điểm danh | T3 05/01 |
 | Lý (mở 10/11) | T3, T5 · 19:45–21:15 | T3 29/12, chưa điểm danh | T3 05/01 |
-| Văn (mở 26/12) | T4, T7 · 18:00–19:30 | **T4 30/12 (tối nay)** | T4 06/01 |
-
+| Văn (mở 26/12) | T4, T7 · 18:00–19:30 | **Hôm nay 07:00** (dời từ 30/12) | T4 06/01 |
 
 ---
 
-## 2. Ngày 1 (tối 30/12): điểm danh và học phí
+## 2. Giáo viên điểm danh
 
-**Làm 1A trước**, phải nộp phiếu trước 0:00.
+| # | Ai | Làm | Mong đợi |
+|---|---|---|---|
+| 1 | `atgiaovien` | Mở buổi Toán **05/01** | Chưa đến giờ, chưa điểm danh được |
+| 2 | `atgiaovien` | Buổi **Văn hôm nay 07:00**: Hạ **Có mặt** → nộp | Nộp được |
+| 3 | `atgiaovien` | Mở lại buổi đó | Xem được, **không** sửa được phiếu đã nộp |
+| 4 | `atquanly` | Buổi đó → **Hiệu chỉnh phiếu**, đổi Hạ thành **Đi muộn** | Bắt buộc lý do, xem được lịch sử sửa |
 
-### 1A. Tối nay: giáo viên điểm danh thật · `atgiaovien` · **trước 0:00**
+---
 
-| # | Làm | Mong đợi |
-|---|---|---|
-| 1 | Mở buổi Toán **05/01** | Chưa đến giờ, chưa điểm danh được |
-| 2 | Buổi **Văn 30/12** (18:00 tối nay): Hạ **Có mặt** → nộp | Nộp được |
-| 3 | Buổi Văn đó → **Hiệu chỉnh phiếu**, đổi Hạ thành **Đi muộn** | Bắt buộc lý do, xem được lịch sử sửa |
+## 3. Học phí, thu tiền, số dư
 
-Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số tiền và lương phía sau vẫn đúng, chỉ mất phần thử với giáo viên.
-
-### 1B. Đặt giá và sửa giá nhập nhầm · `atquanly` · Học phí → Học phí lớp
+### 3A. Đặt giá và sửa giá nhập nhầm · `atquanly` · Học phí → Học phí lớp
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -100,7 +108,7 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 | 3 | Lý → **1 tháng**, `800000`, Sửa cả kỳ đang chạy | Trở lại 800.000đ. **Bắt buộc làm** để các bước sau đúng số |
 | 4 | Toán → **1 tháng**, `900000`, **Từ kỳ sau** | Kỳ này vẫn 800.000đ, cột Kỳ sau: 900.000đ từ 01/01/2027. **Để nguyên** |
 
-### 1C. Học sinh xem nợ
+### 3B. Học sinh xem nợ
 
 | # | Ai | Mong đợi |
 |---|---|---|
@@ -108,7 +116,7 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 | 2 | `athocsinh4` | "Học phí cần đóng: 800.000đ", chưa quá hạn |
 | 3 | `atgiaovien` | Không có menu Học phí |
 
-### 1D. Thu tiền · `atnhanvien` · Công nợ → **Thu tiền**
+### 3C. Thu tiền · `atnhanvien` · Công nợ → **Thu tiền**
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -121,7 +129,7 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 
 *Kiểm tra:* còn phải thu **1.900.000đ**, quá hạn **1.100.000đ**, số dư **200.000đ**.
 
-### 1E. Điểm danh bù và giảm học phí
+### 3D. Điểm danh bù và giảm học phí
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -131,7 +139,7 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 | 4 | `atquanly` | Công nợ → **Có buổi nghỉ** → Bình → **1 buổi** → giảm `1` buổi, lý do `Nghỉ ốm buổi 22/12` | Tự điền 100.000. Số dư của Bình thành **300.000đ** |
 | 5 | `atquanly` | Trang học phí của An → **Thêm miễn giảm**: Toán, Theo %, `20`, từ **Kỳ sau**, lý do `Con giáo viên` | Kỳ 1 vẫn 800.000đ |
 
-### 1F. Bấm nhầm "Rút khỏi lớp" (**lỗi đã sửa**)
+### 3E. Bấm nhầm "Rút khỏi lớp"
 
 | # | Làm (`atquanly` · Lớp học → Toán) | Mong đợi |
 |---|---|---|
@@ -139,7 +147,7 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 | 2 | **Ghi danh** lại An | Vào lớp được |
 | 3 | Trang học phí của An | Dòng cũ ghi "Đã nghỉ" với 0đ; dòng mới **800.000đ, Đã đóng**, hạn vẫn 08/12. **Không** bị thu thêm lần hai |
 
-### 1G. Số dư: lịch sử, nạp trước, xin hoàn (**mới**)
+### 3F. Số dư: lịch sử, nạp trước, xin hoàn
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -155,21 +163,19 @@ Lỡ quá 0:00: `atquanly` điểm danh bù buổi Văn 30/12 rồi nộp. Số 
 
 **Đừng quét mã QR bằng app ngân hàng thật.** Mã trỏ tới tài khoản thật của trung tâm.
 
-*Cuối ngày 1:* còn phải thu **1.900.000đ**, quá hạn **1.100.000đ**, số dư **300.000đ**.
+*Cuối phần 3:* còn phải thu **1.900.000đ**, quá hạn **1.100.000đ**, số dư **300.000đ**.
 
-Sao lưu cuối ngày:
+Sao lưu:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-ngay-1
+powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-phan-3
 ```
 
 ---
 
-## 3. Ngày 2 (31/12): học sinh vào, ra, chuyển lớp, lịch dạy, lương
+## 4. Học sinh vào, ra, chuyển lớp
 
-Làm giờ nào trong ngày cũng được, miễn xong trước 0:00.
-
-### 2A. Chuyển lớp giữa kỳ
+### 4A. Chuyển lớp giữa kỳ
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -179,7 +185,7 @@ Làm giờ nào trong ngày cũng được, miễn xong trước 0:00.
 | 4 | `atquanly` | Trang học phí của T → dòng Lý → **Chuyển số dư** | Gợi ý **200.000đ** (đã học 6/8 buổi) |
 | 5 | | Lưu, lý do `Chuyển lớp` | Văn còn nợ **400.000đ** |
 
-### 2B. Học sinh mới, hồ sơ trùng · `atquanly` · Lớp học → Văn → **Thêm học sinh mới**
+### 4B. Học sinh mới, hồ sơ trùng · `atquanly` · Lớp học → Văn → **Thêm học sinh mới**
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -188,7 +194,7 @@ Làm giờ nào trong ngày cũng được, miễn xong trước 0:00.
 | 3 | Chép link kích hoạt, mở ở cửa sổ ẩn danh chưa đăng nhập | Thấy trang kích hoạt, yêu cầu đăng nhập |
 | 4 | Đăng nhập `athocsinh2` (Bình) rồi mở link đó | Báo tài khoản đã có hồ sơ khác hoặc tên khác. Bấm **Không phải tôi**. Bình **không** được gắn vào hồ sơ Dũng |
 
-### 2C. Nghỉ học giữa kỳ
+### 4C. Nghỉ học giữa kỳ
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -196,66 +202,29 @@ Làm giờ nào trong ngày cũng được, miễn xong trước 0:00.
 | 2 | `athocsinh4` | Lịch học → **Xin rút**, lý do `Gia đình chuyển nhà` | Chờ duyệt |
 | 3 | `atquanly` | Duyệt | Khoản của Hạ còn **200.000đ** đúng số đã đóng, hết nợ |
 
-*Kiểm tra cuối 2C:* còn phải thu **1.300.000đ** (Châu 300.000 + T 400.000 + Dũng 600.000), quá hạn **300.000đ**, số dư **300.000đ**.
+*Kiểm tra cuối 4C:* còn phải thu **1.300.000đ** (Châu 300.000 + T 400.000 + Dũng 600.000), quá hạn **300.000đ**, số dư **300.000đ**.
 
-### 2D. Lịch dạy và trùng lịch · `atquanly`
+---
+
+## 5. Lịch dạy, đăng ký online, link mời
+
+### 5A. Lịch dạy và trùng lịch · `atquanly`
 
 | # | Làm | Mong đợi |
 |---|---|---|
-| 1 | Môn học → thêm `Tiếng Anh 9`. Lớp học → **Mở lớp mới** `Anh (mở 04/01)`, sĩ số `20` | Tạo được |
+| 1 | Môn học → thêm `Tiếng Anh 9`. Lớp học → **Mở lớp mới** `Anh (mở 31/12)`, sĩ số `20` | Tạo được |
 | 2 | Lịch dạy → **Tạo lịch lặp**: lớp Anh, Phạm Giáo Viên, Phòng 101, từ **04/01/2027** đến 31/03/2027, 18:00, 90 phút, **T2 và T5** → Xem trước | 25 buổi, không xung đột |
 | 3 | **Bỏ ngày này** ở 01/02 → Lưu | 24 buổi |
 | 4 | **Thêm buổi lẻ**: lớp Anh, Phạm Giáo Viên, Phòng 101, **05/01/2027 18:00** | **Bị chặn**: trùng giáo viên và phòng với Toán |
 | 5 | Thêm buổi lẻ vào **hôm qua** | Bị chặn, chỉ tạo được buổi ở tương lai |
 | 6 | Buổi Lý **05/01** → **Dời lịch** sang 06/01 19:45 | Dời được, buổi ghi "đã dời", xem được lịch sử |
 | 7 | Buổi Lý **07/01** → **Hủy buổi**, lý do `Giáo viên bận` → **Xếp buổi bù** 10/01 09:00 | Có buổi bù. Xếp bù lần hai: bị chặn |
-| 8 | Lớp Anh → **Ghi danh** An | Vào được, không trùng lịch với Toán |
+| 8 | Lớp Anh → **Ghi danh** An và Bình | Vào được, không trùng lịch với Toán |
 | 9 | Học phí lớp → Anh `800000` | "Chưa học buổi nào", chưa có khoản thu |
 
-### 2E. Lương giáo viên
+**Chưa thêm buổi nào cho lớp Anh vào hôm nay.** Việc đó để dành cho phần 8.
 
-| # | Ai | Làm | Mong đợi |
-|---|---|---|---|
-| 1 | `admin` | Lương & thu nhập → Ánh Trăng → **Cấu hình**: bật, trả **theo buổi**, áp dụng từ **tháng 12/2026**, có lý do | Trung tâm có menu Lương |
-| 2 | `atquanly` | Lương → **Đơn giá** → Phạm Giáo Viên `200000` từ 01/12/2026 | Lưu được |
-| 3 | `atquanly` | Bảng tháng 12 | **2 buổi = 400.000đ** (Toán 22/12, Văn 30/12). Có cảnh báo các buổi chưa nộp phiếu, gồm buổi Toán 29/12 đang nháp |
-| 4 | `atquanly` | **Khoản cộng / trừ**: `100000`, `Thưởng cuối năm` | Thực nhận **500.000đ** |
-| 5 | `atquanly` | Tìm nút Chốt tháng và chi tiền | Không có |
-| 6 | `moonlit` | Chi trước `150000` | Còn lại **350.000đ** |
-| 7 | `atgiaovien` | Thu nhập của tôi → báo sai: `Thiếu buổi Lý 24/12` | Chỉ thấy phần của mình |
-| 8 | `moonlit` | Xem tháng 12 | Chưa chốt được vì còn báo sai chưa xử lý |
-| 9 | `atquanly` | Điểm danh bù **Lý 24/12** → nộp; rồi xử lý báo sai | **3 buổi**, thực nhận 700.000đ, còn lại **550.000đ** |
-| 10 | `moonlit` | Bấm **Chốt tháng**, đọc cảnh báo rồi bấm **Đóng** | Hộp xác nhận ghi **tháng chưa kết thúc** và số buổi chưa nộp phiếu. **Đừng chốt hôm nay** |
-
-Sao lưu cuối ngày:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-ngay-2
-```
-
----
-
-## 4. Ngày 3 (01/01/2027): kỳ học phí mới, chốt lương, đăng ký online
-
-### 3A. Học phí kỳ 2 lớp Toán · `atquanly` · Công nợ → Tất cả
-
-| Học sinh | Mong đợi | Vì sao |
-|---|---|---|
-| An | **720.000đ**, hạn 08/01 | 900.000 − 20% |
-| Bình | 900.000đ, **còn 600.000đ** | Số dư 300.000 tự trừ. Lịch sử số dư có thêm dòng **−300.000**, số dư 0đ, và Bình nhận email báo đã trừ |
-| Châu | **900.000đ**, và vẫn nợ kỳ 1 300.000đ | Từ kỳ thứ hai đóng đủ |
-
-Tổng còn phải thu **3.520.000đ** (thêm T 400.000 và Dũng 600.000 của lớp Văn), quá hạn **300.000đ**. Lớp Anh vẫn chưa có khoản nào (04/01 mới có).
-
-### 3B. Chốt lương tháng 12 · `moonlit`
-
-| # | Làm | Mong đợi |
-|---|---|---|
-| 1 | Chốt tháng 12 | Không còn cảnh báo "tháng chưa kết thúc". Chốt được |
-| 2 | Chi `550000` | Còn lại 0đ |
-| 3 | `atquanly` điểm danh bù **Lý 22/12** → nộp | Tháng 12 **không đổi**. Tháng 1 có "Điều chỉnh tháng trước" **+200.000đ** |
-
-### 3C. Đăng ký lớp online và đăng ký lại (**lỗi đã sửa**)
+### 5B. Đăng ký lớp online và đăng ký lại
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -263,50 +232,107 @@ Tổng còn phải thu **3.520.000đ** (thêm T 400.000 và Dũng 600.000 của 
 | 2 | `athocsinh4` | Đăng ký học → tìm Ánh Trăng → đăng ký lớp Anh | Đơn chờ duyệt |
 | 3 | `athocsinh4` | Đăng ký lớp Anh lần nữa | Báo đang có đơn chờ |
 | 4 | `atquanly` | Đơn đăng ký lớp → **Duyệt** | Hạ vào lớp Anh |
-| 5 | `atquanly` | Rút Hạ khỏi lớp Anh | Đã rút |
-| 6 | `athocsinh4` | Đăng ký lớp Anh **lại** | **Gửi được** (trước đây bị chặn mãi mãi) |
+| 5 | `atquanly` | Rút Hạ khỏi lớp Anh. **Bắt buộc làm** | Đã rút |
+| 6 | `athocsinh4` | Đăng ký lớp Anh **lại** | Gửi được |
 | 7 | `atquanly` | **Từ chối**, lý do `Lớp đủ nhóm` | Hạ thấy lý do |
 
-### 3D. Link mời vào lớp
+### 5C. Link mời vào lớp
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
 | 1 | `atquanly` | Lớp Anh → **Tạo link mời**, 7 ngày, tối đa `1` lượt | Có link và mã |
 | 2 | `athocsinh3` | Mở link → **Vào lớp** | Châu vào lớp Anh |
-| 3 | `athocsinh2` | Mở cùng link | Báo hết lượt |
-| 4 | `atquanly` | Rút Châu khỏi Anh, thu hồi link | Mở lại link: không dùng được nữa |
+| 3 | `athocsinh5` | Mở cùng link | Báo hết lượt |
+| 4 | `atquanly` | Rút Châu khỏi Anh, thu hồi link. **Bắt buộc làm** | Mở lại link: không dùng được nữa |
 
-Sao lưu cuối ngày:
+*Kiểm tra cuối phần 5:* lớp Anh còn đúng **2 em**: An và Bình. Còn phải thu vẫn **1.300.000đ**, quá hạn **300.000đ**, số dư **300.000đ**.
+
+Sao lưu:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-ngay-3
+powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-phan-5
 ```
 
 ---
 
-## 5. Ngày 4 (02/01/2027): hoàn tiền, thành viên, tài khoản, trung tâm mới
+## 6. Lương giáo viên
 
-### 4A. Hoàn tiền (**mới**) · làm trước 04/01
+| # | Ai | Làm | Mong đợi |
+|---|---|---|---|
+| 1 | `admin` | Lương & thu nhập → Ánh Trăng → **Cấu hình**: bật, trả **theo buổi**, áp dụng từ **tháng 12/2026**, có lý do | Trung tâm có menu Lương |
+| 2 | `atquanly` | Lương → **Đơn giá** → Phạm Giáo Viên `200000` từ 01/12/2026 | Lưu được |
+| 3 | `atquanly` | Bảng tháng 12 | **2 buổi = 400.000đ** (Toán 22/12, Văn hôm nay). Có cảnh báo các buổi chưa nộp phiếu, gồm buổi Toán 29/12 đang nháp |
+| 4 | `atquanly` | **Khoản cộng / trừ**: `100000`, `Thưởng cuối năm` | Thực nhận **500.000đ** |
+| 5 | `atquanly` | Tìm nút Chốt tháng và chi tiền | Không có |
+| 6 | `moonlit` | Chi trước `150000` | Còn lại **350.000đ** |
+| 7 | `atgiaovien` | Thu nhập của tôi → báo sai: `Thiếu buổi Lý 24/12` | Chỉ thấy phần của mình |
+| 8 | `moonlit` | Xem tháng 12 | Chưa chốt được vì còn báo sai chưa xử lý |
+| 9 | `atquanly` | Điểm danh bù **Lý 24/12** → nộp; rồi xử lý báo sai | **3 buổi**, thực nhận 700.000đ, còn lại **550.000đ** |
+| 10 | `moonlit` | **Chốt tháng**, đọc cảnh báo rồi xác nhận | Cảnh báo **tháng chưa kết thúc** và số buổi chưa nộp phiếu. Vẫn chốt được |
+| 11 | `moonlit` | Chi `550000` | Còn lại **0đ** |
+| 12 | `atquanly` | Điểm danh bù **Lý 22/12** → nộp, xem lại lương tháng 12 | Tháng đã chốt **không đổi**: vẫn 3 buổi, 700.000đ |
+| 13 | `moonlit` | **Mở lại tháng**, lý do `Bù buổi Lý 22/12` | **4 buổi**, thực nhận **900.000đ**, đã chi 700.000đ, còn lại **200.000đ** |
+| 14 | `moonlit` | Chốt lại, chi `200000` | Còn lại **0đ**. Lịch sử tháng ghi đủ chốt, mở lại, chốt |
+
+---
+
+## 7. Hoàn tiền
 
 **Đừng quét mã QR ở bước 6.** Số tài khoản dưới đây là số bịa, có thể trùng với tài khoản của người thật.
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
-| 1 | `atnhanvien` | Thu An `1000000`, tiền mặt | PT-000007. Kỳ 2 Toán đã đóng, số dư **280.000đ** |
-| 2 | `athocsinh1` | **Xin hoàn** `200000`, Chuyển khoản, Vietcombank, `0123456789`, `NGUYEN VAN AN`, lý do `Con chuyển trường` | HT-000002. Dùng được **80.000đ**, đang giữ **200.000đ** |
+| 1 | `atnhanvien` | Thu An `300000`, tiền mặt | PT-000007. An không còn nợ nên cả số tiền thành số dư **300.000đ** |
+| 2 | `athocsinh1` | **Xin hoàn** `200000`, Chuyển khoản, Vietcombank, `0123456789`, `NGUYEN VAN AN`, lý do `Con chuyển trường` | HT-000002. Dùng được **100.000đ**, đang giữ **200.000đ** |
 | 3 | `atnhanvien`, `atquanly` | Học phí → **Hoàn tiền** | Thấy yêu cầu, chỉ thấy `****6789`, **không có** nút Duyệt |
 | 4 | `atquanly` | Biên lai → **Huỷ** PT-000007 | **Bị chặn**: có tiền đang giữ để hoàn |
 | 5 | `moonlit` | Hoàn tiền → **Duyệt** | Sang tab Chờ chuyển tiền |
 | 6 | `moonlit` | **Trả tiền**: xem mã, nhập sai mật khẩu một lần | Hiện đủ số tài khoản, nội dung `HT000002 HOAN HOC PHI`. Sai mật khẩu: không cho xác nhận |
 | 7 | `moonlit` | Nhập đúng mật khẩu → **Tôi đã trả tiền** | "Đã hoàn · chưa đối chiếu ngân hàng" |
-| 8 | `athocsinh1` | Học phí | Dùng được **80.000đ**, không còn tiền giữ. Có dòng "Đã hoàn tiền" và email báo. **Không thấy** tên nhân viên |
-| 9 | `atnhanvien` | Trang của An → **Xin hoàn** `50000`, Tiền mặt | HT-000003, dùng được 30.000đ |
-| 10 | `moonlit` | **Từ chối**, lý do `Cần gặp phụ huynh` | Dùng được trở lại **80.000đ**. An thấy lý do, có email |
-| 11 | `atnhanvien` | **Xin hoàn** `50000`, Tiền mặt lần nữa, rồi **để nguyên** | HT-000004 chờ duyệt, dùng cho ngày 04/01 |
+| 8 | `athocsinh1` | Học phí | Dùng được **100.000đ**, không còn tiền giữ. Có dòng "Đã hoàn tiền" và email báo. **Không thấy** tên nhân viên |
+| 9 | `atnhanvien` | Trang của An → **Xin hoàn** `50000`, Tiền mặt | HT-000003, dùng được 50.000đ |
+| 10 | `moonlit` | **Từ chối**, lý do `Cần gặp phụ huynh` | Dùng được trở lại **100.000đ**. An thấy lý do, có email |
+| 11 | `atnhanvien` | **Xin hoàn** `50000`, Tiền mặt lần nữa, rồi **để nguyên** | HT-000004 chờ duyệt, dùng ở phần 8 |
 
-*Kiểm tra:* còn phải thu **2.800.000đ**, quá hạn **300.000đ**, số dư đang giữ hộ **80.000đ** (trong đó 50.000đ chờ hoàn), đã hoàn lại **200.000đ**.
+*Kiểm tra:* còn phải thu **1.300.000đ**, quá hạn **300.000đ**, số dư đang giữ hộ **400.000đ** (trong đó 50.000đ chờ hoàn), đã hoàn lại **200.000đ**.
 
-### 4B. Thành viên và quyền
+Sao lưu:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-phan-7
+```
+
+---
+
+## 8. Kỳ học phí mới bắt đầu hôm nay
+
+Kỳ học phí tính từ **buổi đầu tiên** của lớp. Thêm một buổi vào tối nay thì lớp Anh vào kỳ 1 ngay lập tức, khỏi chờ đến 04/01.
+
+| # | Ai | Làm | Mong đợi |
+|---|---|---|---|
+| 1 | `atquanly` | Trang học phí của An → **Thêm miễn giảm**: lớp **Anh**, Theo %, `20`, từ **Kỳ đang chạy**, lý do `Con giáo viên` | Lưu được, chưa có khoản thu |
+| 2 | `atquanly` | Lịch dạy → **Thêm buổi lẻ**: lớp Anh, Phạm Giáo Viên, Phòng 101, **hôm nay 31/12**, 21:30, 90 phút | Tạo được. Đã quá 21:30 thì chọn giờ khác **còn chưa tới**, buổi phải kết thúc trước 0:00 |
+| 3 | `atquanly` | Công nợ → Tất cả, dòng **An** | Anh kỳ 1: **640.000đ** (800.000 − 20%), hạn 07/01. Tự trừ **chỉ 50.000đ**, còn nợ **590.000đ**: 50.000đ đang giữ để hoàn **không** bị trừ |
+| 4 | `atquanly` | Dòng **Bình** | Anh kỳ 1: 800.000đ, số dư 300.000đ tự trừ, còn nợ **500.000đ** |
+| 5 | `athocsinh2` | Học phí → Số dư học phí | Số dư 0đ, có thêm dòng **−300.000**. Bình nhận email báo đã trừ |
+| 6 | — | Tổng ở trang Học phí | Còn phải thu **2.390.000đ**, quá hạn **300.000đ**, số dư giữ hộ **50.000đ** |
+| 7 | `atnhanvien` | Tab Hoàn tiền → **Rút lại** HT-000004 | 50.000đ tự trả nợ: An còn nợ **540.000đ** |
+
+*Tổng cuối ngày:* còn phải thu **2.340.000đ** = An 540.000 + Bình 500.000 + Châu 300.000 + T 400.000 + Dũng 600.000. Quá hạn **300.000đ**, số dư **0đ**.
+
+*Đối soát cả ngày:* tổng biên lai còn hiệu lực **3.200.000đ** = trừ vào học phí **3.000.000đ** + đã hoàn **200.000đ** + số dư **0đ**.
+
+Sao lưu:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\scripts\sao-luu-db.ps1 -Ten sau-phan-8
+```
+
+---
+
+## 9. Thành viên, tài khoản, trung tâm mới
+
+### 9A. Thành viên và quyền
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -317,7 +343,7 @@ powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\script
 | 5 | `atnhanvien` | Dán thẳng địa chỉ trang Thành viên của `moonlit` | Không mời được ai |
 | 6 | `athocsinh1` | Dán địa chỉ `/centers/…/tuition` của trung tâm | Bị từ chối |
 
-### 4C. Tài khoản và phiên đăng nhập (dùng `athocsinh5`)
+### 9B. Tài khoản và phiên đăng nhập (dùng `athocsinh5`)
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -329,11 +355,11 @@ powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\script
 
 Mỗi tài khoản chỉ được 5 mã trong 24 giờ, cách nhau ít nhất 1 phút.
 
-### 4D. Hồ sơ trung tâm
+### 9C. Hồ sơ trung tâm
 
 `moonlit` → Hồ sơ trung tâm → **Đề xuất thay đổi** số điện thoại → `admin` → Thay đổi → **Duyệt**. *Mong đợi:* trước khi duyệt vẫn hiện số cũ, sau khi duyệt mới đổi.
 
-### 4E. Trung tâm mới từ đầu
+### 9D. Trung tâm mới từ đầu
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
@@ -344,24 +370,27 @@ Mỗi tài khoản chỉ được 5 mã trong 24 giờ, cách nhau ít nhất 1 
 | 5 | Chủ mới | Tạo giáo viên, phòng, môn, lớp, 1 học sinh, 1 buổi ngày mai | Làm được hết mà không cần hướng dẫn. Chỗ nào bạn phải dừng lại nghĩ thì ghi lại |
 | 6 | Chủ mới | Dán địa chỉ trang học phí của Ánh Trăng | Bị từ chối |
 
-### 4F. Điện thoại
+### 9E. Điện thoại
 
 Bấm **F12** → biểu tượng điện thoại → iPhone. Mở: cổng học sinh, lịch học, học phí có mã QR, lịch sử số dư, điểm danh của giáo viên, công nợ. *Mong đợi:* không phải kéo ngang cả trang, nút bấm được bằng ngón tay.
 
-### 4G. Các ngày sau (xem lại khi tiện)
+---
 
-| Ngày | Mong đợi |
-|---|---|
-| 04/01 | An có thêm Anh kỳ 1: 800.000đ, hạn 11/01, tự trừ **chỉ 30.000đ**, còn nợ **770.000đ**: 50.000đ đang giữ để hoàn **không** bị trừ |
-| 04/01 | Rút lại HT-000004 (`atnhanvien`, tab Hoàn tiền) → 50.000đ tự trả nợ, An còn nợ **720.000đ** |
-| 05/01 | 18:00 Toán, 19:45 trống (buổi Lý đã dời sang 06/01). `atgiaovien` điểm danh Toán, có An, Bình, Châu |
-| 08/01 | T (400.000đ) và Dũng (600.000đ) ở lớp Văn chuyển quá hạn nếu chưa đóng. T nhận một email nhắc |
-| 09/01 | Kỳ 2 lớp Toán quá hạn: Bình (600.000đ) và Châu (900.000đ), mỗi em **một** email nhắc. An đã đóng nên không có |
-| 26/01 | Văn kỳ 2: T và Dũng mỗi em 800.000đ. Hạ không có |
+## 10. Không bắt buộc: liếc qua sau 0:00
+
+Giá mới của lớp Toán ("Từ kỳ sau") chỉ có hiệu lực khi sang 01/01, nên không xem được trong hôm nay. Nếu tiện, sau 0:00 hoặc sáng mai mở Công nợ → Tất cả:
+
+| Học sinh | Toán kỳ 2 (hạn 08/01) | Tổng còn nợ |
+|---|---|---|
+| An | **720.000đ** (900.000 − 20%) | 1.260.000đ |
+| Bình | **900.000đ** | 1.400.000đ |
+| Châu | **900.000đ** | 1.200.000đ |
+
+Tổng còn phải thu **4.860.000đ**. Phần này đã chạy thử bằng đồng hồ giả và đúng.
 
 ---
 
-## 6. Khi gặp trục trặc
+## 11. Khi gặp trục trặc
 
 | Hiện tượng | Cách xử lý |
 |---|---|
@@ -381,12 +410,12 @@ powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\script
 
 **Đừng làm khi đang test:** sửa dữ liệu bằng SQL; đổi khoá trong User Secrets; xoá thư mục migration; nhập thông tin học sinh thật.
 
-## 7. Mẫu ghi lỗi
+## 12. Mẫu ghi lỗi
 
 Chép mẫu này cho từng lỗi. **Mã tra cứu** hiện trong thông báo lỗi; tìm mã đó trong cửa sổ API để thấy nguyên nhân.
 
 ```text
-Bước:            (ví dụ 2A-4)
+Bước:            (ví dụ 4A-4)
 Tài khoản:
 Ngày giờ:
 Đã làm:
@@ -398,12 +427,13 @@ Mức độ:          Sai tiền / Lộ dữ liệu / Không làm tiếp đượ
 
 **Dừng test và sao lưu ngay** nếu gặp sai tiền hoặc thấy dữ liệu của trung tâm khác.
 
-## 8. Đã biết, không phải lỗi
+## 13. Đã biết, không phải lỗi
 
 - Giáo viên và nhân viên **thấy số điện thoại phụ huynh**. Bạn cần quyết định có giữ như vậy không.
 - Trung tâm chuyển sang dùng app giữa khoá không nhập được buổi học đã qua. Kỳ học phí tính từ buổi đầu tiên trong app.
 - Gộp hai hồ sơ đã cùng bị thu tiền một kỳ: phải tự chỉnh bằng "Chuyển số dư".
 - Ngừng quyền giáo viên không tự gỡ họ khỏi các buổi sắp tới. Phải đổi giáo viên bằng tay.
+- Giáo viên không sửa được phiếu đã nộp, chỉ quản lý hoặc chủ sửa được.
 - Tiền hoàn chưa tự đối chiếu với ngân hàng: chủ trung tâm tự xác nhận, app ghi "chưa đối chiếu ngân hàng".
 - Mã QR nạp trước chỉ tự ghi nhận khi trung tâm đã nối SePay. Trên máy local chỉ thử được bước tạo mã.
 - Biên lai tự động từ SePay cần tải lại trang mới thấy.
