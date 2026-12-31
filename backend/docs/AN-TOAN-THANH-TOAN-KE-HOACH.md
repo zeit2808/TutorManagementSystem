@@ -9,11 +9,11 @@ Mục tiêu: mỗi đồng thật chỉ được ghi **một lần**, đúng ng�
 | # | Vấn đề | Mức | Đợt |
 |---|---|---|---|
 | V1 | ~~Ghi tay "Chuyển khoản" rồi SePay ghi thêm lần nữa~~ **Đã chặn sẵn từ 10/11/2026**, xem Đợt 1 | Không còn | 1 |
-| V1b | Chế độ Tự động: SePay không báo một khoản có thật thì không có cách ghi, trong khi cảnh báo lại bảo "ghi tay biên lai". Màn hình vẫn cho chọn Chuyển khoản, bấm Ghi mới báo lỗi | Nhỏ | 2 |
-| V2 | Hoàn tiền đã duyệt mà quên chuyển thì không ai được nhắc, tiền bị giữ mãi | Gấp | 2 |
-| V3 | Huỷ biên lai và duyệt hoàn tiền không hỏi lại mật khẩu; Chủ không được báo khi có biên lai bị huỷ | Nên làm | 2 |
-| V4 | Khoản chuyển khoản bấm nhầm "Bỏ qua" thì không mở lại được | Nên làm | 2 |
-| V5 | API thu tiền không bắt buộc mã chống trùng (màn hình web thì luôn gửi) | Nên làm | 2 |
+| V1b | ✓ Chế độ Tự động: SePay không báo một khoản có thật thì không có cách ghi, trong khi cảnh báo lại bảo "ghi tay biên lai". Màn hình vẫn cho chọn Chuyển khoản, bấm Ghi mới báo lỗi | Nhỏ | 2 |
+| V2 | ✓ Hoàn tiền đã duyệt mà quên chuyển thì không ai được nhắc, tiền bị giữ mãi | Gấp | 2 |
+| V3 | ✓ Huỷ biên lai và duyệt hoàn tiền không hỏi lại mật khẩu; Chủ không được báo khi có biên lai bị huỷ | Nên làm | 2 |
+| V4 | ✓ Khoản chuyển khoản bấm nhầm "Bỏ qua" thì không mở lại được | Nên làm | 2 |
+| V5 | ✓ API thu tiền không bắt buộc mã chống trùng (màn hình web thì luôn gửi) | Nên làm | 2 |
 | V6 | Có nhiều webhook đúng chữ ký mà không có giao dịch thật (dấu hiệu lộ khoá): chỉ thấy ở đối soát đêm | Nên làm | 3 |
 | V7 | Webhook không đọc được mã: chỉ giữ nội dung bản đầu tiên; chưa giới hạn theo IP | Nhỏ | 3 |
 | V8 | Chưa đặt riêng thời gian chờ khoá database; hiện chỉ có mức mặc định 30 giây của thư viện | Nên làm | 3 |
@@ -47,6 +47,14 @@ Bản đầu của kế hoạch ghi sai rằng nhân viên vẫn ghi tay đượ
 Phần còn lại là lỗi con người: chọn "Tiền mặt" cho một khoản chuyển khoản. Hệ thống không phân biệt chắc chắn được; bước chốt quỹ (Đợt 4) sẽ làm lộ ra, vì quỹ thiếu đúng số tiền đó.
 
 ### Đợt 2: Siết các thao tác về tiền (V2–V5)
+
+**Đã làm 31/12/2026.** Chi tiết đã chốt khi làm:
+
+- Nhắc hoàn tiền: sau 2 ngày kể từ lúc duyệt, rồi mỗi 3 ngày. Lần nhắc trước khi duyệt không tính.
+- Duyệt, xác nhận đã trả và huỷ biên lai dùng chung giới hạn 40 lần trong 15 phút mỗi người. Nhập sai nhiều lần thì bị khoá như đăng nhập sai.
+- "Mở lại" chỉ cho khoản do người bấm Bỏ qua (Chủ, Quản lý). Khoản bị bỏ qua vì có trước lúc bật Tự động không mở được, vì có thể đã ghi tay.
+- Backend và web phải lên **cùng lúc**: web cũ không gửi mật khẩu nên không duyệt và không huỷ được.
+
 
 - Nhắc Chủ về yêu cầu hoàn đã duyệt mà chưa xác nhận chuyển.
 - Hỏi lại mật khẩu khi duyệt hoàn tiền và huỷ biên lai, dùng bộ kiểm tra và giới hạn số lần thử đã có.

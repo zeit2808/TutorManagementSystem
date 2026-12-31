@@ -318,7 +318,7 @@ public sealed class RealPostgresTuitionTests
                     null, request, owner.Id, default)).Value;
                 Assert.Equal(first.Id, replay.Id);
                 second = (await Workflow(db).RecordPaymentAsync(center.Id, an.Id, 1_000_000, "BankTransfer", null, null, null,
-                    null, null, owner.Id, default)).Value;
+                    null, Guid.NewGuid(), owner.Id, default)).Value;
                 Assert.Equal("PT-000002", second.NumberText);
                 Assert.Equal(400_000, second.Allocated);
                 Assert.Equal(600_000, second.Credit);
@@ -327,7 +327,7 @@ public sealed class RealPostgresTuitionTests
                 Assert.Equal(600_000, account.Credit);
                 Assert.Equal("HS000001 HOC PHI", account.TransferContent);
                 Assert.Equal(TuitionErrors.InvalidReceivedOn, (await Workflow(db).RecordPaymentAsync(center.Id, an.Id, 1000, "Cash",
-                    new DateOnly(2026, 3, 21), null, null, null, null, owner.Id, default)).Error);
+                    new DateOnly(2026, 3, 21), null, null, null, Guid.NewGuid(), owner.Id, default)).Error);
             }
 
             // ---- H19: once money of the running cycle was collected, its fee stays ----

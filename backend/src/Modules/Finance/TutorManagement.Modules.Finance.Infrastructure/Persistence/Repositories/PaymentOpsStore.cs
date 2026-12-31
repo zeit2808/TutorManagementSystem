@@ -252,7 +252,8 @@ public sealed class PaymentOpsStore(FinanceDbContext db, PaymentPullStore pulls)
             """, center, P("hour", NpgsqlDbType.TimestampTz, now.AddHours(-1).ToUniversalTime())))
             findings.Add(new FindingDraft(FindingKinds.DoorbellWithoutTransfer, null, null, row.TransferId, row.Amount,
                 $"SePay gửi webhook ký đúng cho mã ngân hàng {row.Text} nhưng API không có giao dịch tương ứng. " +
-                "Đối chiếu sao kê ngân hàng; nếu tiền đã vào, ghi tay biên lai."));
+                "Đối chiếu sao kê ngân hàng. Nếu tiền đã vào: bấm Lấy giao dịch ngay ở kết nối SePay, vẫn không có thì báo SePay để họ gửi lại. " +
+                "Chế độ Tự động không nhận biên lai chuyển khoản ghi tay; đừng ghi thành tiền mặt, tiền sẽ bị tính hai lần."));
 
         // K17 over the whole history: Σ Booked transfers = Σ their live receipts.
         var totals = await db.Database.SqlQueryRaw<PairRow>("""

@@ -84,8 +84,14 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         if (student is null) return Result<StudentTuitionDto>.Failure(TuitionErrors.NotFound);
         var names = await users.GetDisplayNamesAsync(TuitionViews.Actors(ledger), token);
         var centerName = (await reader.ReadCenterNamesAsync([centerId], token)).GetValueOrDefault(centerId) ?? string.Empty;
-        return Result<StudentTuitionDto>.Success(TuitionViews.Student(ledger, student, centerName, today, names));
+        var view = TuitionViews.Student(ledger, student, centerName, today, names);
+        view.TransfersAreAutomatic = await TransfersAreAutomaticAsync(centerId, token);
+        return Result<StudentTuitionDto>.Success(view);
     }
+
+    private async Task<bool> TransfersAreAutomaticAsync(Guid centerId, CancellationToken token) =>
+        (await store.FindProviderConfigAsync(centerId, Domain.Payments.PaymentProvider.Sepay, token))?.Mode ==
+        Domain.Payments.PaymentProviderMode.Auto;
 
     public async Task<TuitionPage<ReceiptDto>> ListReceiptsAsync(Guid centerId, DateOnly? from, DateOnly? to,
         string? method, string? search, bool includeVoided, int page, int pageSize, CancellationToken token)
@@ -237,9 +243,11 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
     }
 
     public async Task<Result<ReceiptDto>> RecordPaymentAsync(Guid centerId, Guid studentId, long amount, string? method,
-        DateOnly? receivedOn, string? payerName, string? note, IReadOnlyList<Guid>? chargeIds, Guid? requestId,
+        DateOnly? receivedOn, string? payerName, string? note, IReadOnlyList<Guid>? chargeIds, Guid requestId,
         Guid actorId, CancellationToken token)
     {
+        // Without it a retried submit would book the money twice.
+        if (requestId == Guid.Empty) return Result<ReceiptDto>.Failure(TuitionErrors.RequestIdRequired);
         if (amount <= 0 || amount > 10 * TuitionMath.MaxFee || !Enum.TryParse<PaymentMethod>(method, false, out var how) ||
             !Enum.IsDefined(how) || !Receipt.IsValidText(payerName, Receipt.MaxPayerLength) ||
             !Receipt.IsValidText(note, Receipt.MaxNoteLength))
@@ -249,9 +257,7 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         var day = receivedOn ?? today;
         if (day > today || day < today.AddDays(-366)) return Result<ReceiptDto>.Failure(TuitionErrors.InvalidReceivedOn);
         // T5/K10: with the bank feed in Auto, transfers book themselves; a hand-written one would count the money twice.
-        if (how == PaymentMethod.BankTransfer &&
-            (await store.FindProviderConfigAsync(centerId, Domain.Payments.PaymentProvider.Sepay, token))?.Mode ==
-            Domain.Payments.PaymentProviderMode.Auto)
+        if (how == PaymentMethod.BankTransfer && await TransfersAreAutomaticAsync(centerId, token))
             return Result<ReceiptDto>.Failure(TuitionErrors.BankTransferIsAutomatic);
 
         // R5 step 4: only this student's rows, under their own lock, so payments for different students do not queue
@@ -282,10 +288,10 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
 
     private async Task<Result<ReceiptDto>> BookPaymentAsync(CenterLedger ledger, ITuitionGuard guard, Guid studentId,
         long amount, PaymentMethod how, DateOnly day, string? payerName, string? note, IReadOnlyList<Guid>? chargeIds,
-        Guid? requestId, Guid actorId, DateTimeOffset now, CancellationToken token)
+        Guid requestId, Guid actorId, DateTimeOffset now, CancellationToken token)
     {
         var centerId = ledger.CenterId;
-        if (requestId is { } request && ledger.Receipts.FirstOrDefault(x => x.RequestId == request) is { } replay)
+        if (ledger.Receipts.FirstOrDefault(x => x.RequestId == requestId) is { } replay)
         {
             if (replay.StudentId != ledger.Resolve(studentId) || replay.Amount != amount)
                 return Result<ReceiptDto>.Failure(TuitionErrors.ConcurrentChange);
@@ -311,9 +317,12 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         return Result<ReceiptDto>.Success(await ReceiptViewAsync(ledger, receipt, token));
     }
 
-    /// <summary>H12: the receipt stays, its money stops counting; other credit of the student is spread again.</summary>
+    /// <summary>
+    /// H12: the receipt stays, its money stops counting; other credit of the student is spread again. People go through
+    /// <see cref="ReceiptVoiding"/>, whose <paramref name="alert"/> is queued in the same transaction.
+    /// </summary>
     public async Task<Result<ReceiptDto>> VoidReceiptAsync(Guid centerId, Guid receiptId, string? reason, Guid actorId,
-        CancellationToken token)
+        CancellationToken token, Func<Receipt, string, DateTimeOffset, Task>? alert = null)
     {
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 3 or > Receipt.MaxNoteLength)
             return Result<ReceiptDto>.Failure(TuitionErrors.InvalidReason);
@@ -331,6 +340,8 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
         if (receipt.BankTransactionId is { } transfer &&
             await store.FindBankTransactionAsync(transfer, token) is { } bank)
             bank.ReturnAfterVoid();
+        if (alert is not null)
+            await alert(receipt, ledger.FindStudent(receipt.StudentId)?.FullName ?? string.Empty, now);
         await PersistAsync(ledger, token);
         await guard.CommitAsync(token);
         return Result<ReceiptDto>.Success(await ReceiptViewAsync(ledger, receipt, token));
@@ -509,7 +520,9 @@ public sealed class TuitionWorkflow(ITuitionStore store, ITuitionAcademicsReader
     {
         var names = await users.GetDisplayNamesAsync(TuitionViews.Actors(ledger), token);
         var centerName = (await reader.ReadCenterNamesAsync([ledger.CenterId], token)).GetValueOrDefault(ledger.CenterId) ?? string.Empty;
-        return Result<StudentTuitionDto>.Success(TuitionViews.Student(ledger, student, centerName, today, names));
+        var view = TuitionViews.Student(ledger, student, centerName, today, names);
+        view.TransfersAreAutomatic = await TransfersAreAutomaticAsync(ledger.CenterId, token);
+        return Result<StudentTuitionDto>.Success(view);
     }
 
     private static ClassFeeRowDto ClassRow(CenterLedger ledger, TuitionClassRow cls, DateOnly today,

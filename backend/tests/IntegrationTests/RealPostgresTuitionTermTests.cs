@@ -127,7 +127,7 @@ public sealed class RealPostgresTuitionTermTests
         Assert.Equal((800_000L, 1), (replaced.NextFee!.Value, replaced.NextTermMonths!.Value));
 
         // An paid the three months and leaves on 20/04 after 8 of 14 sessions: nothing goes back by itself.
-        Assert.True((await Run(x => x.RecordPaymentAsync(center.Id, an.Id, 2_100_000, "Cash", null, null, null, null, null, actor, default))).IsSuccess);
+        Assert.True((await Run(x => x.RecordPaymentAsync(center.Id, an.Id, 2_100_000, "Cash", null, null, null, null, Guid.NewGuid(), actor, default))).IsSuccess);
         Assert.Equal(TuitionErrors.NotLeft, (await Run(x => x.CreditOnLeavingAsync(center.Id, anFirst.Id, 100_000, "Nghỉ", actor, default))).Error);
         await using (var db = new AcademicsDbContext(new DbContextOptionsBuilder<AcademicsDbContext>().UseNpgsql(connectionString).Options))
         {

@@ -85,12 +85,13 @@ public sealed class StudentBalanceController(BalanceHistoryQuery history, Paymen
         return Ok(HttpContext.ToApiResponse(await refunds.ListAsync(centerId, status, studentId, page, pageSize, token)));
     }
 
-    /// <summary>Owner only.</summary>
-    [HttpPost("refunds/{refundId:guid}/approve")]
+    /// <summary>Owner only, with the password.</summary>
+    [EnableRateLimiting("money-decision"), HttpPost("refunds/{refundId:guid}/approve"), Consumes("application/json")]
     [ProducesResponseType<ApiResponse<RefundDto>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Approve(Guid centerId, Guid refundId, CancellationToken token) =>
+    public async Task<IActionResult> Approve(Guid centerId, Guid refundId, [FromBody] ApproveRefundRequest request,
+        CancellationToken token) =>
         IsTeacher() ? Forbidden() : TryGetActor(out var actor)
-            ? Done(await refunds.ApproveAsync(centerId, refundId, actor, IsOwner(), token)) : InvalidIdentity();
+            ? Done(await refunds.ApproveAsync(centerId, refundId, request.CurrentPassword, actor, IsOwner(), Origin(), token)) : InvalidIdentity();
 
     /// <summary>Owner only. The money goes back to the balance.</summary>
     [HttpPost("refunds/{refundId:guid}/reject"), Consumes("application/json")]
@@ -115,16 +116,14 @@ public sealed class StudentBalanceController(BalanceHistoryQuery history, Paymen
         IsTeacher() ? Forbidden() : Done(await refunds.TransferAsync(centerId, refundId, IsOwner(), token));
 
     /// <summary>Owner only, with the password: the money was handed over.</summary>
-    [EnableRateLimiting("password-authenticated"), HttpPost("refunds/{refundId:guid}/paid"), Consumes("application/json")]
+    [EnableRateLimiting("money-decision"), HttpPost("refunds/{refundId:guid}/paid"), Consumes("application/json")]
     [ProducesResponseType<ApiResponse<RefundDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Paid(Guid centerId, Guid refundId, [FromBody] ConfirmRefundPaidRequest request, CancellationToken token)
     {
         if (IsTeacher()) return Forbidden();
         if (!TryGetActor(out var actor)) return InvalidIdentity();
-        var origin = new RequestOrigin(HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers.UserAgent.ToString(), HttpContext.TraceIdentifier);
         return Done(await refunds.ConfirmPaidAsync(centerId, refundId, request.PaidOn, request.Note, request.CurrentPassword, actor,
-            IsOwner(), origin, token));
+            IsOwner(), Origin(), token));
     }
 }
 

@@ -64,8 +64,8 @@ Số dư (đóng trước) còn lại khi em nghỉ vẫn nằm trên hồ sơ; 
 | `PUT centers/{c}/tuition/charges/{id}/adjustment` | Chủ, quản lý | H18 `{amount, sessions, reason}`; amount 0 = bỏ giảm |
 | `PUT centers/{c}/tuition/charges/{id}/leaving-credit` | Chủ, quản lý | H20 `{amount, reason}`; amount 0 = bỏ. Lỗi 422: `tuition_not_left`, `tuition_leaving_credit_spent` |
 | `GET centers/{c}/students/{id}/tuition` | 3 vai trò | Các kỳ, biên lai, miễn giảm, số dư, VietQR |
-| `POST centers/{c}/students/{id}/receipts` | 3 vai trò | `{amount, method, receivedOn?, payerName?, note?, chargeIds?, requestId?}` |
-| `GET centers/{c}/receipts` · `GET …/{id}` · `POST …/{id}/void` | Xem: 3 vai trò · Huỷ: chủ, quản lý | Huỷ cần `{reason}` |
+| `POST centers/{c}/students/{id}/receipts` | 3 vai trò | `{amount, method, receivedOn?, payerName?, note?, chargeIds?, requestId}`; `requestId` bắt buộc, gửi lại cùng mã thì vẫn là một biên lai |
+| `GET centers/{c}/receipts` · `GET …/{id}` · `POST …/{id}/void` | Xem: 3 vai trò · Huỷ: chủ, quản lý | Huỷ cần `{reason, currentPassword}`; mọi Chủ được email |
 | `POST centers/{c}/students/{id}/discounts` · `POST centers/{c}/discounts/{id}/revoke` | Chủ, quản lý | `{classId, kind, value, fromDate, toDate?, reason}` |
 | `GET/PUT centers/{c}/tuition/settings` | Xem: 3 vai trò · Sửa: chủ, quản lý | Ngân hàng, hạn đóng, email nhắc, `defaultTermMonths`, `expectedVersion` |
 | `GET me/tuition` | Học sinh | Mọi trung tâm, chỉ xem |

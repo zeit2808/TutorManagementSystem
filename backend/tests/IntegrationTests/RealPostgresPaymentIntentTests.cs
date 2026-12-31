@@ -221,7 +221,7 @@ public sealed class RealPostgresPaymentIntentTests
             // ---- money arrives: the amount drops, a new code replaces the old one, and the old row stays ----
             await using (var db = new FinanceDbContext(financeOptions))
             {
-                Assert.True((await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 500_000, "Cash", null, null, null, null, null,
+                Assert.True((await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 500_000, "Cash", null, null, null, null, Guid.NewGuid(),
                     owner.Id, default)).IsSuccess);
                 var smaller = (await Intents(db).CreateForCenterAsync(center.Id, an.Id, null, owner.Id, default)).Value;
                 Assert.Equal(1_900_000, smaller.Amount);

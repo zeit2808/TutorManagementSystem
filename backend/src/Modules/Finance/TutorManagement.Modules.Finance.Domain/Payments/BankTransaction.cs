@@ -35,7 +35,9 @@ public enum ReviewReason
     UnknownCode = 2,
     AmbiguousCode = 3,
     VoidedReceipt = 4,
-    TooLarge = 5
+    TooLarge = 5,
+    /// <summary>A person had set it aside as not tuition and took that back.</summary>
+    Reopened = 6
 }
 
 public enum IgnoreReason
@@ -224,6 +226,22 @@ public sealed class BankTransaction : Entity<Guid>
         ProcessingUntilUtc = null;
         Version++;
     }
+
+    /// <summary>
+    /// Takes back <see cref="IgnoreByPerson"/>: someone has to say whose money it is again. Rows ignored by rule stay
+    /// ignored: a transfer from before Auto may already have a hand-written receipt.
+    /// </summary>
+    public void Reopen()
+    {
+        if (!CanReopen) throw new InvalidOperationException($"The transaction is {Status} ({IgnoreReason}).");
+        Status = BankTransactionStatus.NeedsReview;
+        ReviewReason = Payments.ReviewReason.Reopened;
+        IgnoreReason = null;
+        LastError = null;
+        Version++;
+    }
+
+    public bool CanReopen => Status == BankTransactionStatus.Ignored && IgnoreReason == Payments.IgnoreReason.NotTuition;
 
     /// <summary>
     /// The owner compared a held copy with the bank statement: the same money twice from SePay (duplicate), or a second,

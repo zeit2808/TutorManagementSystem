@@ -129,6 +129,12 @@ public sealed class PaymentQueueWorkflow(ITuitionStore store, ITuitionAcademicsR
         ChangeAsync(centerId, transferId, expectedVersion, actorId, "transfer_ignored", reason, requireReason: true,
             x => x.Status is BankTransactionStatus.NeedsReview or BankTransactionStatus.Failed, x => x.IgnoreByPerson(), token);
 
+    /// <summary>Owner or manager: "not tuition" was a mistake; the transfer waits in the queue again. Nothing is booked.</summary>
+    public Task<Result<BankTransferDto>> ReopenAsync(Guid centerId, Guid transferId, string? reason, int expectedVersion,
+        Guid actorId, CancellationToken token) =>
+        ChangeAsync(centerId, transferId, expectedVersion, actorId, "transfer_reopened", reason, requireReason: true,
+            x => x.CanReopen, x => x.Reopen(), token);
+
     /// <summary>Owner: a held copy is either the same money twice (duplicate) or a second real transfer.</summary>
     public Task<Result<BankTransferDto>> ResolveHeldAsync(Guid centerId, Guid transferId, bool isDuplicate, string? reason,
         int expectedVersion, Guid actorId, CancellationToken token) =>

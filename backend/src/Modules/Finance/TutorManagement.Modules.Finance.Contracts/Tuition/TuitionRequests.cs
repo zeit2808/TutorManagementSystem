@@ -12,8 +12,8 @@ public sealed record SetClassFeeRequest(long MonthlyFee, bool CorrectCurrentCycl
 /// Money received from one student. <c>chargeIds</c> are paid first, then the oldest open charges; anything left is
 /// credit. <c>requestId</c> makes a retried submit record one receipt.
 /// </summary>
-public sealed record RecordPaymentRequest(long Amount, string Method, DateOnly? ReceivedOn = null, string? PayerName = null,
-    string? Note = null, IReadOnlyList<Guid>? ChargeIds = null, Guid? RequestId = null);
+public sealed record RecordPaymentRequest(long Amount, string Method, Guid RequestId, DateOnly? ReceivedOn = null, string? PayerName = null,
+    string? Note = null, IReadOnlyList<Guid>? ChargeIds = null);
 
 /// <summary>The QR code covers these open charges, or every open charge when empty. The amount comes from the ledger.</summary>
 public sealed record CreatePaymentIntentRequest(IReadOnlyList<Guid>? ChargeIds = null);
@@ -28,6 +28,8 @@ public sealed record CreateTopUpRequest(long Amount);
 public sealed record CreateRefundRequest(long Amount, string Method, string Reason, Guid RequestId, string? BankBin = null,
     string? AccountNumber = null, string? AccountName = null);
 
+public sealed record ApproveRefundRequest(string CurrentPassword);
+
 public sealed record RejectRefundRequest(string Reason);
 
 /// <summary>After approval only the owner can withdraw, and <c>confirmNotTransferred</c> must be true.</summary>
@@ -35,7 +37,8 @@ public sealed record WithdrawRefundRequest(string Reason, bool ConfirmNotTransfe
 
 public sealed record ConfirmRefundPaidRequest(DateOnly PaidOn, string CurrentPassword, string? Note = null);
 
-public sealed record VoidReceiptRequest(string Reason);
+/// <summary>Needs the password of whoever voids it; every owner is emailed.</summary>
+public sealed record VoidReceiptRequest(string Reason, string CurrentPassword);
 
 /// <summary>Kind: Percent (value 1–100) or Amount (VND). Applies to cycles starting between fromDate and toDate.</summary>
 public sealed record AddDiscountRequest(Guid ClassId, string Kind, long Value, DateOnly FromDate, DateOnly? ToDate,

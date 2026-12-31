@@ -173,11 +173,21 @@ public sealed class RefundWorkflow(ITuitionStore store, IStudentBalanceStore ref
         return Result<TuitionPage<RefundDto>>.Success(result);
     }
 
-    public Task<Result<RefundDto>> ApproveAsync(Guid centerId, Guid refundId, Guid actorId, bool actorIsOwner,
-        CancellationToken token) =>
-        !actorIsOwner ? Fail(RefundErrors.OwnerOnly) : ChangeAsync(centerId, refundId, actorId, "refund_approved",
+    /// <summary>The password again (V3): from here on the owner is asked to send real money.</summary>
+    public async Task<Result<RefundDto>> ApproveAsync(Guid centerId, Guid refundId, string? currentPassword, Guid actorId,
+        bool actorIsOwner, RequestOrigin origin, CancellationToken token)
+    {
+        if (!actorIsOwner) return Result<RefundDto>.Failure(RefundErrors.OwnerOnly);
+        if (await RejectPasswordAsync(actorId, currentPassword, origin, token) is { } rejected)
+            return Result<RefundDto>.Failure(rejected);
+        return await ChangeAsync(centerId, refundId, actorId, "refund_approved",
             x => x.Status == RefundStatus.Requested ? null : RefundErrors.WrongState,
             (x, _, now) => x.Approve(actorId, now), null, token);
+    }
+
+    private async Task<Error?> RejectPasswordAsync(Guid actorId, string? password, RequestOrigin origin, CancellationToken token) =>
+        OwnerAlerts.Reject(await reauthenticator.VerifyAsync(actorId, password ?? string.Empty, origin.ClientIp, origin.UserAgent,
+            origin.TraceId, token));
 
     public Task<Result<RefundDto>> RejectAsync(Guid centerId, Guid refundId, string? reason, Guid actorId, bool actorIsOwner,
         CancellationToken token) =>
@@ -223,9 +233,8 @@ public sealed class RefundWorkflow(ITuitionStore store, IStudentBalanceStore ref
     {
         if (!actorIsOwner) return Result<RefundDto>.Failure(RefundErrors.OwnerOnly);
         if (!Receipt.IsValidText(note, Receipt.MaxNoteLength)) return Result<RefundDto>.Failure(RefundErrors.InvalidPaidOn);
-        var rejected = OwnerAlerts.Reject(await reauthenticator.VerifyAsync(actorId, currentPassword ?? string.Empty,
-            origin.ClientIp, origin.UserAgent, origin.TraceId, token));
-        if (rejected is not null) return Result<RefundDto>.Failure(rejected);
+        if (await RejectPasswordAsync(actorId, currentPassword, origin, token) is { } rejected)
+            return Result<RefundDto>.Failure(rejected);
         return await ChangeAsync(centerId, refundId, actorId, "refund_paid",
             x => x.Status != RefundStatus.Approved ? RefundErrors.WrongState
                 : paidOn < FinanceTime.LocalDate(x.CreatedAtUtc) || paidOn > FinanceTime.LocalDate(clock.UtcNow)
@@ -354,26 +363,38 @@ public sealed class RefundWorkflow(ITuitionStore store, IStudentBalanceStore ref
         x.RequestedByName = x.ApprovedByName = x.PaidByName = x.ClosedByName = x.PaymentNote = null;
 }
 
-/// <summary>M5: held money is never released on its own; owners are reminded once about requests waiting three days.</summary>
+/// <summary>M5: held money is never released on its own; owners are reminded once about requests waiting three
+/// days, and every three days about approved refunds that nobody has confirmed as paid.</summary>
 public sealed class RefundReminders(ITuitionStore store, IStudentBalanceStore refunds, ICenterMemberDirectory members, IClock clock)
 {
     public static readonly TimeSpan After = TimeSpan.FromDays(3);
+    public static readonly TimeSpan PayAfter = TimeSpan.FromDays(2);
+    public static readonly TimeSpan PayAgainEvery = TimeSpan.FromDays(3);
 
     public async Task<int> RunAsync(CancellationToken token)
     {
         var sent = 0;
-        foreach (var centerId in await refunds.ListCentersWithWaitingRefundsAsync(clock.UtcNow - After, token))
+        foreach (var centerId in await refunds.ListCentersWithWaitingRefundsAsync(Due(clock.UtcNow), token))
         {
             await using var guard = await store.BeginCenterGuardAsync(centerId, token);
             var now = clock.UtcNow;
-            var waiting = await refunds.ListWaitingRefundsAsync(centerId, now - After, token);
+            var waiting = await refunds.ListWaitingRefundsAsync(centerId, Due(now), token);
             if (waiting.Count == 0) continue;
             foreach (var refund in waiting) refund.MarkReminded(now);
-            var emails = await RefundWorkflow.OwnerEmailsAsync(store, members, centerId,
-                $"{waiting.Count} yêu cầu hoàn tiền đang chờ bạn duyệt",
+            var asked = waiting.Where(x => x.Status == RefundStatus.Requested).ToArray();
+            var unpaid = waiting.Where(x => x.Status == RefundStatus.Approved).ToArray();
+            OutgoingTuitionEmail[] emails = [];
+            if (asked.Length > 0) emails = await RefundWorkflow.OwnerEmailsAsync(store, members, centerId,
+                $"{asked.Length} yêu cầu hoàn tiền đang chờ bạn duyệt",
                 "Các yêu cầu sau đã chờ từ 3 ngày trở lên, tiền vẫn đang được giữ lại:\n" +
-                string.Join('\n', waiting.Select(x => $"- {RefundRequest.FormatNumber(x.Number)}: {TuitionReminders.Money(x.Amount)}")) +
+                string.Join('\n', asked.Select(Line)) +
                 "\n\nVào Học phí → Hoàn tiền để duyệt hoặc từ chối.", token);
+            if (unpaid.Length > 0) emails = [.. emails, .. await RefundWorkflow.OwnerEmailsAsync(store, members, centerId,
+                $"{unpaid.Length} khoản hoàn tiền đã duyệt nhưng chưa trả",
+                "Các khoản sau đã được duyệt từ 2 ngày trở lên mà chưa xác nhận đã trả, tiền vẫn đang được giữ lại:\n" +
+                string.Join('\n', unpaid.Select(Line)) +
+                "\n\nVào Học phí → Hoàn tiền → Chờ chuyển tiền. Nếu đã trả rồi, bấm Trả tiền để xác nhận, đừng chuyển lần nữa. " +
+                "Nếu không hoàn nữa, bấm Rút lại. Hệ thống nhắc lại sau mỗi 3 ngày cho tới khi xong.", token)];
             await store.QueueEmailsAsync(emails, token);
             await store.SaveAsync(token);
             await guard.CommitAsync(token);
@@ -381,4 +402,8 @@ public sealed class RefundReminders(ITuitionStore store, IStudentBalanceStore re
         }
         return sent;
     }
+
+    private static string Line(RefundRequest x) => $"- {RefundRequest.FormatNumber(x.Number)}: {TuitionReminders.Money(x.Amount)}";
+
+    private static RefundsDue Due(DateTimeOffset now) => new(now - After, now - PayAfter, now - PayAgainEvery);
 }

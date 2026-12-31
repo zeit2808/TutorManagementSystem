@@ -204,7 +204,7 @@ public sealed class RealPostgresStudentBalanceTests
 
         public async Task<Guid> Pay(Guid student, long amount)
         {
-            var paid = await Run(x => x.RecordPaymentAsync(Id, student, amount, "Cash", null, null, null, null, null, Actor, default));
+            var paid = await Run(x => x.RecordPaymentAsync(Id, student, amount, "Cash", null, null, null, null, Guid.NewGuid(), Actor, default));
             Assert.True(paid.IsSuccess);
             await AssertBalanced();
             return paid.Value.Id;

@@ -223,8 +223,11 @@ public sealed class RealPostgresAutoBookingTests
         await using (var db = new FinanceDbContext(options))
         {
             Assert.Equal(TuitionErrors.BankTransferIsAutomatic,
-                (await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 100_000, "BankTransfer", null, null, null, null, null, owner, default)).Error);
-            Assert.True((await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 100_000, "Cash", null, null, null, null, null, owner, default)).IsSuccess);
+                (await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 100_000, "BankTransfer", null, null, null, null, Guid.NewGuid(), owner, default)).Error);
+            Assert.True((await Tuition(db).StudentAccountAsync(center.Id, an.Id, default)).Value.TransfersAreAutomatic);
+            Assert.Equal(TuitionErrors.RequestIdRequired,
+                (await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 100_000, "Cash", null, null, null, null, Guid.Empty, owner, default)).Error);
+            Assert.True((await Tuition(db).RecordPaymentAsync(center.Id, an.Id, 100_000, "Cash", null, null, null, null, Guid.NewGuid(), owner, default)).IsSuccess);
         }
 
         // ---- voiding the Auto receipt sends the transfer back to the queue; a replay cannot book it again ----

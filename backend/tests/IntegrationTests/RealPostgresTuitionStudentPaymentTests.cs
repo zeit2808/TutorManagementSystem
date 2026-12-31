@@ -52,7 +52,7 @@ public sealed class RealPostgresTuitionStudentPaymentTests
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var receipt = (await center.Run(x => x.RecordPaymentAsync(center.CenterId, a, 3_200_000, "Cash", null, null,
-                null, null, null, center.OwnerId, timeout.Token))).Value;
+                null, null, Guid.NewGuid(), center.OwnerId, timeout.Token))).Value;
             Assert.Equal(3_200_000, receipt.Allocated);
             Assert.Equal(4, receipt.Lines.Count);
         }
@@ -63,7 +63,7 @@ public sealed class RealPostgresTuitionStudentPaymentTests
         var held = new FinanceDbContext(center.Options);
         var guard = await new TuitionStore(held, center.Clock, center.Services).BeginCenterGuardAsync(center.CenterId, default);
         var paying = center.Run(x => x.RecordPaymentAsync(center.CenterId, b, 800_000, "Cash", null, null, null, null,
-            null, center.OwnerId, default));
+            Guid.NewGuid(), center.OwnerId, default));
         await Task.Delay(1500);
         Assert.False(paying.IsCompleted);
         await guard.DisposeAsync();
@@ -86,7 +86,7 @@ public sealed class RealPostgresTuitionStudentPaymentTests
         // No screen has run yet: the class has no anchor. A's payment must create it under the center guard,
         // which bills the whole class as before.
         var first = (await center.Run(x => x.RecordPaymentAsync(center.CenterId, a, 800_000, "Cash", null, null, null,
-            null, null, center.OwnerId, default))).Value;
+            null, Guid.NewGuid(), center.OwnerId, default))).Value;
         Assert.Equal(800_000, first.Allocated);
         Assert.Equal(3, await center.ChargeCountAsync(a));
         Assert.Equal(3, await center.ChargeCountAsync(b));
@@ -108,14 +108,14 @@ public sealed class RealPostgresTuitionStudentPaymentTests
             await merge.ExecuteNonQueryAsync();
         }
         var merged = (await center.Run(x => x.RecordPaymentAsync(center.CenterId, c, 2_400_000, "Cash", null, null, null,
-            null, null, center.OwnerId, default))).Value;
+            null, Guid.NewGuid(), center.OwnerId, default))).Value;
         Assert.Equal(2_400_000, merged.Allocated);
         Assert.Equal(0, await center.ChargeCountAsync(b));
         Assert.Equal(3, await center.ChargeCountAsync(c));
 
         // Paying the old profile is refused, as before.
         var refused = await center.Run(x => x.RecordPaymentAsync(center.CenterId, b, 100_000, "Cash", null, null, null,
-            null, null, center.OwnerId, default));
+            null, Guid.NewGuid(), center.OwnerId, default));
         Assert.Equal(TuitionErrors.StudentUnavailable, refused.Error);
     }
 

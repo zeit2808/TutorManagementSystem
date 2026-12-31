@@ -128,7 +128,7 @@ public sealed class RealPostgresTuitionSnapshotTests
             await using (var db = new FinanceDbContext(financeOptions))
             {
                 var receipt = (await Workflow(db).RecordPaymentAsync(center.Id, student.Id, 1_600_000, "Cash", null, null,
-                    null, null, null, owner.Id, default)).Value;
+                    null, null, Guid.NewGuid(), owner.Id, default)).Value;
                 Assert.Equal(1_600_000, receipt.Allocated);
             }
             await using (var db = new FinanceDbContext(financeOptions))
