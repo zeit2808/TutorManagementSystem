@@ -56,13 +56,26 @@ npm --prefix D:\Project\QuanLyDayThemFE run dev
 | `atquanly` | Quản lý |
 | `atnhanvien` | Nhân viên |
 | `atgiaovien` | Giáo viên "Phạm Giáo Viên" |
-| `athocsinh1` … `athocsinh5` | An, Bình, Châu, Hạ, T |
+| `athocsinh1` … `athocsinh5` | An, Bình, Châu, Hạ, T (tên đầy đủ ở mục 1.3) |
 
 - Mật khẩu chung của các tài khoản `at…` ở mục 5.3 của file `D:\Project\QuanLyDayThem\.claude\worktrees\system-architecture-review-1b0889\backend\docs\HUONG-DAN-TEST-THANH-TOAN.md`. File đó chỉ có trên máy bạn, không đưa lên GitHub.
 - Email của các tài khoản này đều về Gmail của bạn, dạng `<gmail>+<tên đăng nhập>@gmail.com`.
 - Mỗi vai trò mở một cửa sổ ẩn danh hoặc một trình duyệt riêng.
 
 ### 1.3. Trạng thái xuất phát
+
+Mục **Học sinh** có đúng **5 em**. Trong bản này gọi tắt bằng tên:
+
+| Gọi tắt | Tên trong app | Mã | Đăng nhập | Đang học lớp |
+|---|---|---|---|---|
+| An | Nguyễn Văn An | HS-000001 | `athocsinh1` | Toán |
+| Bình | Trần Thị Bình | HS-000002 | `athocsinh2` | Toán |
+| Châu | Lê Minh Châu | HS-000007 | `athocsinh3` | Toán |
+| Hạ | Lâm Tri Hạ | HS-000008 | `athocsinh4` | Văn |
+| T | Nguyễn Thị T | HS-000010 | `athocsinh5` | Lý |
+
+- **Dũng (Đỗ Văn Dũng) chưa có lúc này.** Bạn tự tạo em ở bước **4B**, từ đó trung tâm có 6 em. Dũng không có tài khoản đăng nhập.
+- Mã bị nhảy số vì các hồ sơ thử cũ đã lưu trữ. Bỏ qua.
 
 Mở `atquanly` → **Học phí** → **Công nợ** → **Tất cả**, phải thấy đúng 5 dòng:
 
@@ -189,7 +202,7 @@ powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\script
 
 | # | Làm | Mong đợi |
 |---|---|---|
-| 1 | `Đỗ Văn Dũng`, phụ huynh `Đỗ Văn Sáu`, `0901000004` | Vào lớp, nợ **600.000đ**, hạn 07/01, có **link kích hoạt** |
+| 1 | Tạo học sinh **mới**, tên `Đỗ Văn Dũng`, phụ huynh `Đỗ Văn Sáu`, `0901000004` | Vào lớp, nợ **600.000đ**, hạn 07/01, có **link kích hoạt** |
 | 2 | Nhập lại **y hệt** lần nữa | Cảnh báo có thể đã có hồ sơ. **Đừng tạo bản thứ hai**, bấm Hủy |
 | 3 | Chép link kích hoạt, mở ở cửa sổ ẩn danh chưa đăng nhập | Thấy trang kích hoạt, yêu cầu đăng nhập |
 | 4 | Đăng nhập `athocsinh2` (Bình) rồi mở link đó | Báo tài khoản đã có hồ sơ khác hoặc tên khác. Bấm **Không phải tôi**. Bình **không** được gắn vào hồ sơ Dũng |
@@ -202,7 +215,7 @@ powershell -ExecutionPolicy Bypass -File D:\Project\QuanLyDayThem\backend\script
 | 2 | `athocsinh4` | Lịch học → **Xin rút**, lý do `Gia đình chuyển nhà` | Chờ duyệt |
 | 3 | `atquanly` | Duyệt | Khoản của Hạ còn **200.000đ** đúng số đã đóng, hết nợ |
 
-*Kiểm tra cuối 4C:* còn phải thu **1.300.000đ** (Châu 300.000 + T 400.000 + Dũng 600.000), quá hạn **300.000đ**, số dư **300.000đ**.
+*Kiểm tra cuối 4C:* còn phải thu **1.300.000đ** (Châu 300.000 + T 400.000 + Dũng 600.000, em vừa tạo ở 4B), quá hạn **300.000đ**, số dư **300.000đ**.
 
 ---
 
@@ -318,7 +331,7 @@ Kỳ học phí tính từ **buổi đầu tiên** của lớp. Thêm một bu�
 | 6 | — | Tổng ở trang Học phí | Còn phải thu **2.390.000đ**, quá hạn **300.000đ**, số dư giữ hộ **50.000đ** |
 | 7 | `atnhanvien` | Tab Hoàn tiền → **Rút lại** HT-000004 | 50.000đ tự trả nợ: An còn nợ **540.000đ** |
 
-*Tổng cuối ngày:* còn phải thu **2.340.000đ** = An 540.000 + Bình 500.000 + Châu 300.000 + T 400.000 + Dũng 600.000. Quá hạn **300.000đ**, số dư **0đ**.
+*Tổng cuối ngày:* còn phải thu **2.340.000đ** = An 540.000 + Bình 500.000 + Châu 300.000 + T 400.000 + Dũng 600.000 (em tạo ở 4B). Quá hạn **300.000đ**, số dư **0đ**.
 
 *Đối soát cả ngày:* tổng biên lai còn hiệu lực **3.200.000đ** = trừ vào học phí **3.000.000đ** + đã hoàn **200.000đ** + số dư **0đ**.
 
