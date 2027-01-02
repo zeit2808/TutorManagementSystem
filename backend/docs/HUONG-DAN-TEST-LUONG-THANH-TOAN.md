@@ -53,25 +53,32 @@ npm --prefix D:\Project\QuanLyDayThemFE run dev
 
 ### 1.2. Tài khoản
 
-| Đăng nhập | Vai trò | Dùng để |
+**Người của trung tâm**
+
+| Tên đăng nhập | Vai trò | Dùng để |
 |---|---|---|
 | `moonlit` | Chủ trung tâm (mật khẩu riêng của bạn) | Nối SePay, duyệt hoàn tiền |
 | `atquanly` | Quản lý | Đặt học phí, huỷ biên lai |
 | `atnhanvien` | Nhân viên | Thu tiền, gán chuyển khoản |
-| `athocsinh1` … `athocsinh5` | An, Bình, Châu, Hạ, T | Xem nợ, lấy mã QR |
+
+**Học sinh** (đăng nhập để xem nợ, lấy mã QR)
+
+| Học sinh | Tên đăng nhập | Lớp | Dùng ở bước |
+|---|---|---|---|
+| **An** (Nguyễn Văn An) | `athocsinh1` | Toán, Anh | 8.1, 8.5 |
+| **Bình** (Trần Thị Bình) | `athocsinh2` | Toán, Anh | 3.9, 3.10 |
+| **Châu** (Lê Minh Châu) | `athocsinh3` | Toán, vào giữa kỳ (28/12) | 5.3 |
+| **Hạ** (Lâm Tri Hạ) | `athocsinh4` | Văn | 4.5 |
+| **T** (Nguyễn Thị T) | `athocsinh5` | Văn | 5.4 |
+| **Dũng** (Đỗ Văn Dũng) | không có tài khoản | Văn | Nhân viên lấy mã giúp ở 5.6 |
+
+Không cần nhớ số: từ đây về sau, bước nào cũng ghi tên học sinh kèm tên đăng nhập trong ngoặc.
 
 Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của file `HUONG-DAN-TEST-THANH-TOAN.md`. File đó chỉ có trên máy bạn, không đưa lên GitHub. Mỗi vai trò nên mở một cửa sổ ẩn danh riêng.
 
 ### 1.3. Dữ liệu lúc bắt đầu
 
-| Gọi tắt | Tên trong app | Mã | Lớp |
-|---|---|---|---|
-| An | Nguyễn Văn An | HS-000001 | Toán, Anh |
-| Bình | Trần Thị Bình | HS-000002 | Toán, Anh |
-| Châu | Lê Minh Châu | HS-000003 | Toán, vào giữa kỳ (28/12) |
-| Hạ | Lâm Tri Hạ | HS-000004 | Văn |
-| T | Nguyễn Thị T | HS-000005 | Văn |
-| Dũng | Đỗ Văn Dũng, không có tài khoản | HS-000006 | Văn |
+Mã học sinh từ HS-000001 đến HS-000006, theo đúng thứ tự trong bảng trên.
 
 - **Toán** mở 14/12, **Văn** mở 28/12, đều học T2 và T5. **Anh** chưa có buổi nào.
 - Chưa lớp nào có học phí, chưa có biên lai, chưa nối SePay.
@@ -79,7 +86,7 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 ---
 
-## 2. Đặt học phí · `atquanly` · Học phí → Học phí lớp
+## 2. Đặt học phí · **Quản lý** (`atquanly`) · Học phí → Học phí lớp
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -96,7 +103,7 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 ## 3. Tiền mặt, huỷ biên lai, hoàn tiền
 
-### 3A. Thu tiền mặt · `atnhanvien` · Học phí → Công nợ → Thu tiền
+### 3A. Thu tiền mặt · **Nhân viên** (`atnhanvien`) · Học phí → Công nợ → Thu tiền
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -110,11 +117,11 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
-| 3.4 | `atnhanvien` | Tab **Biên lai**, tìm nút Huỷ | Không có |
-| 3.5 | `atquanly` | Huỷ PT-000002, lý do `Thu nhầm người`, **gõ sai mật khẩu** | Bị từ chối, biên lai còn nguyên |
-| 3.6 | `atquanly` | Làm lại, gõ đúng mật khẩu | Ghi "Đã huỷ" kèm lý do, **không biến mất**. Bình nợ lại 800.000đ, số dư 0đ |
+| 3.4 | **Nhân viên** (`atnhanvien`) | Tab **Biên lai**, tìm nút Huỷ | Không có |
+| 3.5 | **Quản lý** (`atquanly`) | Huỷ PT-000002, lý do `Thu nhầm người`, **gõ sai mật khẩu** | Bị từ chối, biên lai còn nguyên |
+| 3.6 | **Quản lý** (`atquanly`) | Làm lại, gõ đúng mật khẩu | Ghi "Đã huỷ" kèm lý do, **không biến mất**. Bình nợ lại 800.000đ, số dư 0đ |
 | 3.7 | — | Mở hộp thư của chủ | "Biên lai PT-000002 đã bị huỷ: 1.000.000đ", có tên người huỷ |
-| 3.8 | `atnhanvien` | Thu lại Bình `1000000`, Tiền mặt | PT-000003, số dư 200.000đ |
+| 3.8 | **Nhân viên** (`atnhanvien`) | Thu lại Bình `1000000`, Tiền mặt | PT-000003, số dư 200.000đ |
 
 > **Cải tiến:** huỷ tiền phải nhập lại mật khẩu, nên người mượn máy đang mở sẵn không huỷ được. Chủ luôn nhận email, và biên lai chỉ bị đánh dấu huỷ chứ không bị xoá.
 
@@ -122,11 +129,11 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
-| 3.9 | `athocsinh2` | Học phí → **Xin hoàn** `300000` | Bị chặn: vượt số dư |
-| 3.10 | `athocsinh2` | Xin hoàn `150000`, chuyển khoản, số tài khoản bất kỳ, lý do `Gia đình cần dùng` | HT-000001. Số dư dùng được còn **50.000đ**, đang giữ 150.000đ |
-| 3.11 | `atquanly` | Tab **Hoàn tiền** | Thấy yêu cầu nhưng không có nút Duyệt |
-| 3.12 | `moonlit` | **Duyệt**, gõ sai mật khẩu, rồi gõ đúng | Sai: từ chối. Đúng: đã duyệt |
-| 3.13 | `moonlit` | **Trả tiền** → nhập mật khẩu → **Tôi đã trả tiền** | Xong. Không cần chuyển tiền thật |
+| 3.9 | **Bình** (`athocsinh2`) | Học phí → **Xin hoàn** `300000` | Bị chặn: vượt số dư |
+| 3.10 | **Bình** (`athocsinh2`) | Xin hoàn `150000`, chuyển khoản, số tài khoản bất kỳ, lý do `Gia đình cần dùng` | HT-000001. Số dư dùng được còn **50.000đ**, đang giữ 150.000đ |
+| 3.11 | **Quản lý** (`atquanly`) | Tab **Hoàn tiền** | Thấy yêu cầu nhưng không có nút Duyệt |
+| 3.12 | **Chủ** (`moonlit`) | **Duyệt**, gõ sai mật khẩu, rồi gõ đúng | Sai: từ chối. Đúng: đã duyệt |
+| 3.13 | **Chủ** (`moonlit`) | **Trả tiền** → nhập mật khẩu → **Tôi đã trả tiền** | Xong. Không cần chuyển tiền thật |
 
 **Kiểm:** còn phải thu **3.100.000đ**, đã thu **1.500.000đ**, đã hoàn 150.000đ, số dư đang giữ hộ **50.000đ**.
 
@@ -136,7 +143,7 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 ## 4. Nối SePay, chế độ Chạy thử
 
-### 4A. Kết nối · `moonlit` · Học phí → Thanh toán tự động
+### 4A. Kết nối · **Chủ** (`moonlit`) · Học phí → Thanh toán tự động
 
 | # | Làm | Mong đợi |
 |---|---|---|
@@ -151,12 +158,12 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
-| 4.5 | `athocsinh4` | Học phí, chép dòng **Nội dung** dưới mã QR | Dạng `HPxxxxxxxxx HOC PHI`, 800.000đ |
+| 4.5 | **Hạ** (`athocsinh4`) | Học phí, chép dòng **Nội dung** dưới mã QR | Dạng `HPxxxxxxxxx HOC PHI`, 800.000đ |
 | 4.6 | SePay giả lập | Chuyển `800000`, dán nội dung vừa chép | Nhật ký: "API trả 200" |
-| 4.7 | `atquanly` | Tab **Chuyển khoản → Tất cả** | Có khoản 800.000đ. Hạ **vẫn nợ** |
-| 4.8 | `atnhanvien` | Thu Hạ `800000`, **Chuyển khoản** | PT-000004, Hạ hết nợ |
+| 4.7 | **Quản lý** (`atquanly`) | Tab **Chuyển khoản → Tất cả** | Có khoản 800.000đ. Hạ **vẫn nợ** |
+| 4.8 | **Nhân viên** (`atnhanvien`) | Thu Hạ `800000`, **Chuyển khoản** | PT-000004, Hạ hết nợ |
 | 4.9 | SePay giả lập | Chuyển `250000`, nội dung `mua sach` | API trả 200 |
-| 4.10 | `moonlit` | Thanh toán tự động → **So sánh chạy thử** → Xem | 800.000đ: **Khớp**. 250.000đ: **Cả hai không ghi**. Kết luận "Máy và người ghi khớp nhau" |
+| 4.10 | **Chủ** (`moonlit`) | Thanh toán tự động → **So sánh chạy thử** → Xem | 800.000đ: **Khớp**. 250.000đ: **Cả hai không ghi**. Kết luận "Máy và người ghi khớp nhau" |
 
 > **Cải tiến:** trước khi giao tiền cho máy, bạn so được máy định ghi cho ai với người đã ghi cho ai. Với SePay thật, chỉ bật Tự động khi bảng này khớp nhiều ngày liền.
 
@@ -164,16 +171,16 @@ Mật khẩu chung của các tài khoản `at…` nằm ở mục 5.3 của fil
 
 ## 5. Chế độ Tự động
 
-`moonlit` → Thanh toán tự động → chọn **Tự động** → nhập mật khẩu → **Lưu**. Tiền thường được ghi trong khoảng **10 giây** sau khi chuyển; bấm **Làm mới** để xem.
+**Chủ** (`moonlit`) → Thanh toán tự động → chọn **Tự động** → nhập mật khẩu → **Lưu**. Tiền thường được ghi trong khoảng **10 giây** sau khi chuyển; bấm **Làm mới** để xem.
 
 | # | Làm | Mong đợi |
 |---|---|---|
 | 5.1 | Tab Chuyển khoản → **Bỏ qua** | Hai khoản ở phần 4 nằm đây, lý do "Trước khi bật Tự động" |
-| 5.2 | `atnhanvien` mở Thu tiền của An, chọn **Chuyển khoản** | Chỉ hiện mã QR, **không còn** ô ghi tay |
-| 5.3 | **Đúng tiền.** Lấy mã của Châu (`athocsinh3`), chuyển `400000` | PT-000005 tự có, người thu "Tự động (SePay)". Châu hết nợ và nhận email |
-| 5.4 | **Mất webhook.** Lấy mã của T (`athocsinh5`), **bỏ tick** "Gửi webhook", chuyển `800000` | T chưa được ghi |
-| 5.5 | `atquanly` → Thanh toán tự động → **Lấy giao dịch ngay** (hoặc chờ tối đa 5 phút) | PT-000006, T hết nợ |
-| 5.6 | **Đóng thiếu.** `atnhanvien` mở Thu tiền của Dũng → Chuyển khoản, chép nội dung, chuyển `500000` | PT-000007. Dũng còn nợ **300.000đ** |
+| 5.2 | **Nhân viên** (`atnhanvien`) mở Thu tiền của An, chọn **Chuyển khoản** | Chỉ hiện mã QR, **không còn** ô ghi tay |
+| 5.3 | **Đúng tiền.** Đăng nhập **Châu** (`athocsinh3`), lấy mã QR, chuyển `400000` | PT-000005 tự có, người thu "Tự động (SePay)". Châu hết nợ và nhận email |
+| 5.4 | **Mất webhook.** Đăng nhập **T** (`athocsinh5`), lấy mã QR, **bỏ tick** "Gửi webhook", chuyển `800000` | T chưa được ghi |
+| 5.5 | **Quản lý** (`atquanly`) → Thanh toán tự động → **Lấy giao dịch ngay** (hoặc chờ tối đa 5 phút) | PT-000006, T hết nợ |
+| 5.6 | **Đóng thiếu.** **Nhân viên** (`atnhanvien`) mở Thu tiền của Dũng → Chuyển khoản, chép nội dung, chuyển `500000` | PT-000007. Dũng còn nợ **300.000đ** |
 | 5.7 | **Đóng thừa.** Dùng lại **đúng nội dung đó**, chuyển thêm `500000` | PT-000008: 300.000đ trả nợ, **200.000đ** vào số dư |
 | 5.8 | **Webhook lặp.** SePay giả lập → mục Giao dịch → khoản 500.000đ vừa rồi → **Gửi lại webhook** 3 lần | Không thêm biên lai, số dư Dũng vẫn 200.000đ |
 
@@ -196,15 +203,15 @@ Xem ở Học phí → **Chuyển khoản → Cần xử lý**.
 | # | Làm | Mong đợi |
 |---|---|---|
 | 6.1 | **Không có mã.** Chuyển `300000`, nội dung `Nguyen Van An dong tien hoc` | "Chưa rõ của ai · Không có mã". **Không** tự ghi dù có tên An |
-| 6.2 | `atnhanvien` → **Gán** → chọn An → Gán và tạo biên lai | PT-000009. An hết nợ, còn phải thu **0đ** |
+| 6.2 | **Nhân viên** (`atnhanvien`) → **Gán** → chọn An → Gán và tạo biên lai | PT-000009. An hết nợ, còn phải thu **0đ** |
 | 6.3 | **Hai mã.** Chuyển `100000`, nội dung gồm mã của Châu (5.3) và mã của Dũng (5.6) cách nhau dấu cách | "Nhiều mã / nhiều học sinh" |
-| 6.4 | `atnhanvien` xem khoản đó | Có nút Gán, không có nút Bỏ qua |
-| 6.5 | `atquanly` → **Bỏ qua**, lý do `Hoàn lại cho phụ huynh` → tab Bỏ qua → **Mở lại**, lý do `Bấm nhầm` → Bỏ qua lần nữa | Khoản về lại hàng chờ rồi lại Bỏ qua |
+| 6.4 | **Nhân viên** (`atnhanvien`) xem khoản đó | Có nút Gán, không có nút Bỏ qua |
+| 6.5 | **Quản lý** (`atquanly`) → **Bỏ qua**, lý do `Hoàn lại cho phụ huynh` → tab Bỏ qua → **Mở lại**, lý do `Bấm nhầm` → Bỏ qua lần nữa | Khoản về lại hàng chờ rồi lại Bỏ qua |
 | 6.6 | **Gõ sai mã.** Chuyển `120000`, nội dung là mã của Châu nhưng **đổi ký tự cuối** | "Mã sai hoặc không có". Sau đó Bỏ qua khoản này |
 | 6.7 | **Nghi trùng.** SePay giả lập → khoản 400.000đ của Châu → **Tạo bản trùng** | "Nghi trùng", không tự ghi |
-| 6.8 | `atquanly` xem khoản đó, rồi `moonlit` bấm **Là bản trùng**, lý do `Đã xem sao kê` | Chỉ chủ có nút. Châu không đổi |
-| 6.9 | **Gán nhầm.** `atquanly` huỷ PT-000005, lý do `Gán nhầm` | Châu nợ lại 400.000đ. Khoản chuyển khoản tự về "Cần xử lý", ghi "Biên lai đã huỷ" |
-| 6.10 | `atnhanvien` → Gán lại cho Châu | PT-000010, Châu hết nợ |
+| 6.8 | **Quản lý** (`atquanly`) xem khoản đó, rồi **Chủ** (`moonlit`) bấm **Là bản trùng**, lý do `Đã xem sao kê` | Chỉ chủ có nút. Châu không đổi |
+| 6.9 | **Gán nhầm.** **Quản lý** (`atquanly`) huỷ PT-000005, lý do `Gán nhầm` | Châu nợ lại 400.000đ. Khoản chuyển khoản tự về "Cần xử lý", ghi "Biên lai đã huỷ" |
+| 6.10 | **Nhân viên** (`atnhanvien`) → Gán lại cho Châu | PT-000010, Châu hết nợ |
 
 **Kiểm:** còn phải thu **0đ**, đã thu **4.800.000đ**, số dư đang giữ hộ **250.000đ**.
 
@@ -225,7 +232,7 @@ Xem ở Học phí → **Chuyển khoản → Cần xử lý**.
 | 7.2 | **Gửi webhook hỏng** | API vẫn trả lời, không bị sập |
 | 7.3 | **Gửi 12 webhook giả ký đúng (lộ khoá)** | API trả 200 nhưng **không có đồng nào** được ghi. Sau 10 đến 15 phút chủ nhận email "Nhiều webhook báo tiền nhưng SePay không có giao dịch", khuyên đổi Secret Key. Làm tiếp, không cần ngồi chờ |
 | 7.4 | **Bật/tắt SePay sập**, rồi lấy nội dung chuyển khoản cũ của T (5.4), chuyển `150000` | Trang Thanh toán tự động báo "Lần lấy giao dịch gần nhất bị lỗi". T chưa được ghi |
-| 7.5 | **Bật/tắt SePay sập** lần nữa → `atquanly` **Lấy giao dịch ngay** | Hết báo lỗi. T có PT-000011 và số dư **150.000đ** |
+| 7.5 | **Bật/tắt SePay sập** lần nữa → **Quản lý** (`atquanly`) **Lấy giao dịch ngay** | Hết báo lỗi. T có PT-000011 và số dư **150.000đ** |
 | 7.6 | Khoản 300.000đ của An → **Sửa trong sổ SePay** | Biên lai của An **không đổi**. Để máy chạy qua 2:00 sáng, đối chiếu đêm sẽ thấy và chủ nhận email "SePay đổi dữ liệu giao dịch đã ghi" |
 
 **Kiểm:** đã thu **4.950.000đ**, số dư đang giữ hộ **400.000đ**, còn phải thu 0đ.
@@ -253,11 +260,11 @@ DELETE FROM finance.balance_entries;
 
 | # | Ai | Làm | Mong đợi |
 |---|---|---|---|
-| 8.1 | `athocsinh1` | Học phí → **Nạp trước** `200000` → Tạo mã QR, chép nội dung | Có mã QR riêng |
+| 8.1 | **An** (`athocsinh1`) | Học phí → **Nạp trước** `200000` → Tạo mã QR, chép nội dung | Có mã QR riêng |
 | 8.2 | SePay giả lập | Chuyển `200000` với nội dung đó | PT-000012, An có số dư **200.000đ** |
-| 8.3 | `atquanly` | Lịch dạy → **Thêm buổi lẻ** cho lớp **Anh**, hôm nay, giờ nào còn trống | Lớp Anh bắt đầu kỳ 1 |
-| 8.4 | `atquanly` | Học phí → Công nợ | An còn nợ **200.000đ** (400.000đ trừ số dư 200.000đ). Bình còn nợ **350.000đ** (trừ 50.000đ) |
-| 8.5 | `athocsinh1` | Xem bảng Số dư học phí | Có dòng "Trừ học phí Anh", email "Đã trừ số dư học phí" |
+| 8.3 | **Quản lý** (`atquanly`) | Lịch dạy → **Thêm buổi lẻ** cho lớp **Anh**, hôm nay, giờ nào còn trống | Lớp Anh bắt đầu kỳ 1 |
+| 8.4 | **Quản lý** (`atquanly`) | Học phí → Công nợ | An còn nợ **200.000đ** (400.000đ trừ số dư 200.000đ). Bình còn nợ **350.000đ** (trừ 50.000đ) |
+| 8.5 | **An** (`athocsinh1`) | Xem bảng Số dư học phí | Có dòng "Trừ học phí Anh", email "Đã trừ số dư học phí" |
 
 > **Cải tiến:** đóng thừa hay nạp trước đều tự trừ vào kỳ sau, học sinh tự xem được từng lần trừ.
 
