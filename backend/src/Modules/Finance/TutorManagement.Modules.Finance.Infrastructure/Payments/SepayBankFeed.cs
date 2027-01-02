@@ -8,7 +8,8 @@ using TutorManagement.Modules.Finance.Domain.Payments;
 
 namespace TutorManagement.Modules.Finance.Infrastructure.Payments;
 
-/// <summary><c>Sepay:ApiBaseUrl</c> (production by default; the sandbox is https://userapi-sandbox.sepay.vn/v2/).</summary>
+/// <summary><c>Sepay:ApiBaseUrl</c> (production by default; the sandbox is https://userapi-sandbox.sepay.vn/v2/;
+/// tools/sepay-gia-lap is http://localhost:5301/v2/, plain http being accepted on this machine only).</summary>
 public sealed class SepayOptions
 {
     public const string Production = "https://userapi.sepay.vn/v2/";
@@ -19,8 +20,9 @@ public sealed class SepayOptions
     {
         var configured = configuration["Sepay:ApiBaseUrl"];
         if (string.IsNullOrWhiteSpace(configured)) return new SepayOptions();
-        if (!Uri.TryCreate(configured.TrimEnd('/') + "/", UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new InvalidOperationException("Sepay:ApiBaseUrl must be an absolute https URL.");
+        if (!Uri.TryCreate(configured.TrimEnd('/') + "/", UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+            throw new InvalidOperationException("Sepay:ApiBaseUrl must be an absolute https URL (http only on this machine).");
         return new SepayOptions { ApiBaseUrl = uri };
     }
 }
