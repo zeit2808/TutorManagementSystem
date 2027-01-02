@@ -236,6 +236,8 @@ Xem ở Học phí → **Chuyển khoản → Cần xử lý**.
 > - 7.4, 7.5: SePay sập thì tiền đến muộn chứ không mất.
 > - 7.6: mỗi đêm hệ thống so lại sổ của mình với sổ SePay.
 
+Email cảnh báo có câu "Xem và đánh dấu đã xem ở Học phí → Thanh toán tự động", nhưng web **chưa có** màn hình cảnh báo. Đây là thiếu sót đã biết, không cần ghi lỗi.
+
 **Sổ webhook không sửa được (không bắt buộc).** Trong pgAdmin, chạy hai câu sau ở database `tutor_management`. Cả hai phải báo lỗi **refused**:
 
 ```sql
