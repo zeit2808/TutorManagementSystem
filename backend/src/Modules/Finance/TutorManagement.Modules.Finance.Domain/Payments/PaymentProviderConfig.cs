@@ -99,6 +99,16 @@ public sealed class PaymentProviderConfig : Entity<Guid>
 
     public void ReplaceSecrets(ProtectedSecrets secrets, Guid actorId, DateTimeOffset now)
     {
+        // Another token may be another account, whose list does not know the old cursor: read it from the start again.
+        // Transfers already stored are recognised by their keys. Dropping the lease stops a pull that is running with the
+        // old token from writing the old cursor back.
+        if (secrets.ApiTokenFingerprint != ApiTokenFingerprint)
+        {
+            PullCursor = null;
+            PullProcessingId = null;
+            PullProcessingUntilUtc = null;
+            if (Mode != PaymentProviderMode.Off) NextPullAtUtc = now;
+        }
         Apply(secrets);
         Touch(actorId, now);
     }

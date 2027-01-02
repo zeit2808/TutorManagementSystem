@@ -49,6 +49,19 @@ public sealed class SepayBankFeedTests
         }), handler);
     }
 
+    [Theory]
+    [InlineData("https://userapi-sandbox.sepay.vn/v2", true)]
+    [InlineData("http://localhost:5301/v2/", true)]
+    [InlineData("http://127.0.0.1:5301/v2/", true)]
+    [InlineData("http://userapi.sepay.vn/v2/", false)]
+    [InlineData("http://localhost.example.com/v2/", false)]
+    public void Plain_http_is_accepted_on_this_machine_only(string url, bool accepted)
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationManager { ["Sepay:ApiBaseUrl"] = url };
+        if (accepted) Assert.EndsWith("/v2/", SepayOptions.From(configuration).ApiBaseUrl.AbsoluteUri, StringComparison.Ordinal);
+        else Assert.Throws<InvalidOperationException>(() => SepayOptions.From(configuration));
+    }
+
     [Fact]
     public async Task A_page_is_read_with_both_directions_vietnam_time_and_the_raw_item()
     {
@@ -275,6 +288,27 @@ public sealed class RealPostgresPaymentFetcherTests
         Assert.Equal(1, Mine() - before);
         Assert.Single(await Rows(), x => x.ProviderTxnId == $"f-{marker}");
         Assert.Null((await Config()).LastPullError);
+
+        // ---- a new webhook secret keeps the cursor; another API token reads from the start, at once ----
+        async Task Replace(string apiToken)
+        {
+            await using var db = new FinanceDbContext(options);
+            (await db.PaymentProviderConfigs.SingleAsync(x => x.Id == config.Id)).ReplaceSecrets(
+                PaymentIngestionDomainTests.Secrets(protector, center, apiToken), Guid.NewGuid(), clock.Now);
+            await db.SaveChangesAsync();
+        }
+        await Replace(token);
+        Assert.Equal($"f-{marker}", (await Config()).PullCursor);
+        await Replace($"new-{marker}");
+        after = await Config();
+        Assert.Equal((null, clock.Now), (after.PullCursor, after.NextPullAtUtc));
+        var stored = (await Rows()).Count;
+        feed.Script.Enqueue(q => new BankFeedPage([In($"f-{marker}", $"SBF{marker}", clock.Now, account)], false));
+        clock.Now = clock.Now.AddSeconds(1); // the minimum distance between two pulls
+        await Run();
+        var fromStart = feed.Calls.Single(x => x.Token == $"new-{marker}").Query;
+        Assert.Equal((null, config.CreatedAtUtc), (fromStart.SinceId, fromStart.FromUtc!.Value));
+        Assert.Equal(stored, (await Rows()).Count);
 
         // ---- a config that is Off is never pulled ----
         Assert.DoesNotContain(feed.Calls, x => x.Token == $"off-{marker}");
